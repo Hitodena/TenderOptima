@@ -2,7 +2,6 @@
 
 import asyncio
 import smtplib
-from email.mime.text import MIMEText
 
 from loguru import logger
 
@@ -12,9 +11,9 @@ from backend.core import get_config
 from backend.services.mail_account_delivery import (
     resolve_system_smtp_credentials,
 )
+from backend.utils.email_outgoing import build_message, send_message
 from backend.utils.user_email_credentials import (
     MailAccountUnavailableError,
-    smtp_connection,
 )
 
 config = get_config()
@@ -30,12 +29,11 @@ _REQUEST_TYPE_LABELS = {"demo": "Демонстрация", "trial": "Пробн
 
 
 def _send(smtp_creds, subject: str, body: str, recipient: str) -> None:
-    message = MIMEText(body, "plain", "utf-8")
-    message["From"] = smtp_creds.user
-    message["To"] = recipient
-    message["Subject"] = subject
-    with smtp_connection(smtp_creds) as server:
-        server.sendmail(smtp_creds.user, [recipient], message.as_string())
+    message = build_message(
+        body,
+        headers={"From": smtp_creds.user, "To": recipient, "Subject": subject},
+    )
+    send_message(message, recipient, smtp_creds)
 
 
 async def _system_smtp_credentials():
