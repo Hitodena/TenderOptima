@@ -68,6 +68,14 @@
 
 Шаги 0–8 независимы и дёшевы, их можно отдавать Sonnet-сабагентам по одному. Шаги 9–13 требуют решения владельца.
 
+## Статус (2026-11-28)
+
+Фаза 1 выполнена, слита в локальный `main` (не запушено). План: `docs/superpowers/plans/2026-11-28-unslop-phase1.md`.
+
+- Сделано: шаги 0, 1, 2, 3, 4, 5, 6 и 7 (без polling). Итоговые места: квоты в `utils/subscription_usage.py`, сборка и отправка писем в `utils/email_outgoing.py` (`build_message`, `load_attachments`, `send_message`), `_send_thread_letter` в `email_tasks.py`, `useApi().getBlob/postBlob` + `app/utils/saveBlob.ts`, `badgeDotClass` в `shared/types/ui.ts`.
+- Снято после разбора: объединение `useSearchPolling`/`useRunStatusPolling` (интерфейс стал бы сложнее, а не проще) и шаг 8 (три нормализатора домена делают разное; объединение меняет сопоставление контактов в коде без тестов).
+- Дальше: шаги 9–13, после ответов на вопросы ниже.
+
 ## Вопросы владельцу
 
 - Шаг 9 добавляет dev-зависимость `openapi-typescript`. Согласовать.
