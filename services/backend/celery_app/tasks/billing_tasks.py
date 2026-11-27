@@ -3,10 +3,6 @@
 import smtplib
 import uuid
 from datetime import UTC, datetime
-from email import encoders
-from email.mime.base import MIMEBase
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 
 from loguru import logger
@@ -19,17 +15,12 @@ from backend.services.extraction.docx_to_pdf import convert_docx_to_pdf_file
 from backend.services.mail_account_delivery import (
     resolve_system_smtp_credentials,
 )
+from backend.utils.email_outgoing import build_message, send_message
 from backend.utils.user_email_credentials import (
     MailAccountUnavailableError,
-    smtp_connection,
 )
 
 config = get_config()
-
-
-def _send_mime(msg, recipient: str, smtp_creds) -> None:
-    with smtp_connection(smtp_creds) as server:
-        server.sendmail(smtp_creds.user, [recipient], msg.as_string())
 
 
 def _resolve_pdf_attachment(stored_path: str | None) -> Path | None:
@@ -54,17 +45,6 @@ def _resolve_pdf_attachment(stored_path: str | None) -> Path | None:
             return target
         return convert_docx_to_pdf_file(docx_fallback, target)
     return None
-
-
-def _attach_pdf(msg: MIMEMultipart, path: Path) -> None:
-    part = MIMEBase("application", "pdf")
-    part.set_payload(path.read_bytes())
-    encoders.encode_base64(part)
-    part.add_header(
-        "Content-Disposition",
-        f'attachment; filename="{path.with_suffix(".pdf").name}"',
-    )
-    msg.attach(part)
 
 
 @app.task(
@@ -125,16 +105,25 @@ async def send_billing_document_email(
         f"{config.billing_issuer_name}\n"
     )
 
-    msg = MIMEMultipart()
-    msg.attach(MIMEText(body, "plain", "utf-8"))
-    for attachment in attachments:
-        _attach_pdf(msg, attachment)
-    msg["From"] = f"{config.billing_issuer_name} <{smtp_creds.user}>"
-    msg["To"] = recipient
-    msg["Subject"] = subject
+    msg = build_message(
+        body,
+        attachments=[
+            {
+                "filename": path.with_suffix(".pdf").name,
+                "data": path.read_bytes(),
+                "subtype": "pdf",
+            }
+            for path in attachments
+        ],
+        headers={
+            "From": f"{config.billing_issuer_name} <{smtp_creds.user}>",
+            "To": recipient,
+            "Subject": subject,
+        },
+    )
 
     try:
-        _send_mime(msg, recipient, smtp_creds)
+        send_message(msg, recipient, smtp_creds)
     except smtplib.SMTPException as exc:
         logger.exception(
             "Billing email send failed",

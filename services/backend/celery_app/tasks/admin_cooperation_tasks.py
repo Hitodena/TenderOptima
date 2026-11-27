@@ -4,23 +4,20 @@ from __future__ import annotations
 
 import smtplib
 import uuid
-from email import encoders
-from email.mime.base import MIMEBase
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 
 from loguru import logger
 from sqlalchemy import select
 
 from backend.celery_app.celery_config import app
-from backend.celery_app.tasks.email_tasks import (
-    _prepare_attachments,
-    _send_mime,
-)
 from backend.celery_app.utils import async_task, get_db_manager
 from backend.db.dao import MailAccountDAO, SupplierDAO
 from backend.db.models import Request, RequestSupplier
 from backend.enums import MailAccountSource, RequestSupplierStatus
+from backend.utils.email_outgoing import (
+    build_message,
+    load_attachments,
+    send_message,
+)
 from backend.utils.user_email_credentials import (
     MailAccountUnavailableError,
     resolve_smtp_credentials,
@@ -100,7 +97,7 @@ async def send_cooperation_proposals(
 
     sent = 0
     failed: list[dict] = []
-    attachment_data = _prepare_attachments(attachment_paths)
+    attachment_data = load_attachments(attachment_paths)
     for supplier in suppliers:
         recipient = supplier.main_email
         if not recipient:
@@ -120,26 +117,18 @@ async def send_cooperation_proposals(
             company_name=supplier.company_name,
             query=query_text,
         )
-        if attachment_data:
-            message = MIMEMultipart()
-            message.attach(MIMEText(personalized_body, "plain", "utf-8"))
-            for attachment in attachment_data:
-                part = MIMEBase("application", "octet-stream")
-                part.set_payload(attachment["data"])
-                encoders.encode_base64(part)
-                part.add_header(
-                    "Content-Disposition",
-                    f'attachment; filename="{attachment["filename"]}"',
-                )
-                message.attach(part)
-        else:
-            message = MIMEText(personalized_body, "plain", "utf-8")
-        message["From"] = smtp_creds.user
-        message["To"] = recipient
-        message["Subject"] = personalized_subject
+        message = build_message(
+            personalized_body,
+            attachments=attachment_data,
+            headers={
+                "From": smtp_creds.user,
+                "To": recipient,
+                "Subject": personalized_subject,
+            },
+        )
 
         try:
-            _send_mime(message, recipient, smtp_creds)
+            send_message(message, recipient, smtp_creds)
             sent += 1
             logger.info(
                 "Cooperation proposal sent",

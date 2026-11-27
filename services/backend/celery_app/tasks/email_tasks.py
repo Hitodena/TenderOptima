@@ -7,11 +7,7 @@ import random
 import smtplib
 import uuid
 from datetime import UTC, datetime
-from email import encoders
 from email.header import decode_header
-from email.mime.base import MIMEBase
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 from pathlib import Path
 from typing import NamedTuple
 
@@ -50,7 +46,10 @@ from backend.utils.email_matching import (
 from backend.utils.email_outgoing import (
     attachment_records,
     build_forward_text,
+    build_message,
     forward_subject,
+    load_attachments,
+    send_message,
 )
 from backend.utils.email_preference_footer import (
     append_plain_footer,
@@ -77,7 +76,6 @@ from backend.utils.subscription_usage import (
 )
 from backend.utils.user_email_credentials import (
     MailAccountUnavailableError,
-    SmtpCredentials,
     resolve_smtp_credentials,
     smtp_connection,
 )
@@ -119,25 +117,15 @@ def _build_rfq_mime(
         subscribe_url=shown_subscribe,
         unsubscribe_url=unsubscribe_url,
     )
-    alternative = MIMEMultipart("alternative")
-    alternative.attach(MIMEText(plain_with_footer, "plain", "utf-8"))
-    alternative.attach(MIMEText(html_body, "html", "utf-8"))
-    if attachment_data:
-        msg: email.message.Message = MIMEMultipart("mixed")
-        msg.attach(alternative)
-        for att in attachment_data:
-            part = MIMEBase("application", "octet-stream")
-            part.set_payload(att["data"])
-            encoders.encode_base64(part)
-            part.add_header(
-                "Content-Disposition",
-                f'attachment; filename="{att["filename"]}"',
-            )
-            msg.attach(part)
-    else:
-        msg = alternative
-    msg["List-Unsubscribe"] = f"<{one_click_url}>"
-    msg["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    msg = build_message(
+        plain_with_footer,
+        html=html_body,
+        attachments=attachment_data,
+        headers={
+            "List-Unsubscribe": f"<{one_click_url}>",
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+    )
     return msg, plain_with_footer
 
 
@@ -238,46 +226,6 @@ def _parse_email_body(raw_body: str) -> str:
     return "\n".join(lines)
 
 
-def _prepare_attachments(attachment_paths: list[str] | None) -> list[dict]:
-    if not attachment_paths:
-        return []
-    data_list: list[dict] = []
-    for p_str in attachment_paths:
-        p = Path(p_str)
-        if p.is_file():
-            try:
-                raw = p.read_bytes()
-                filename = p.name
-                if "_" in filename:
-                    pref, rest = filename.split("_", 1)
-                    if len(pref) == 32 and all(
-                        c in "0123456789abcdefABCDEF" for c in pref
-                    ):
-                        filename = rest
-                data_list.append(
-                    {"filename": filename, "data": raw, "path": str(p)}
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Failed to read attachment",
-                    path=str(p),
-                    error=str(exc),
-                )
-        else:
-            logger.warning("Attachment missing", path=str(p))
-    return data_list
-
-
-def _send_mime(
-    msg: email.message.Message,
-    recipient: str,
-    smtp_creds: SmtpCredentials,
-) -> None:
-    smtp_recipient = encode_recipient_for_smtp(recipient)
-    with smtp_connection(smtp_creds) as smtp:
-        smtp.sendmail(smtp_creds.user, smtp_recipient, msg.as_string())
-
-
 async def _mark_rs_status(
     session: AsyncSession,
     rs_id: uuid.UUID,
@@ -337,24 +285,7 @@ async def send_reply(
         )
         return {"status": "error", "reason": exc.reason}
 
-    att_data = _prepare_attachments(attachment_paths)
-    if att_data:
-        msg = MIMEMultipart()
-        msg.attach(MIMEText(body, "plain", "utf-8"))
-        for att in att_data:
-            part = MIMEBase("application", "octet-stream")
-            part.set_payload(att["data"])
-            encoders.encode_base64(part)
-            part.add_header(
-                "Content-Disposition",
-                f'attachment; filename="{att["filename"]}"',
-            )
-            msg.attach(part)
-    else:
-        msg = MIMEText(body, "plain", "utf-8")
-
-    msg["From"] = f"{user.company_name or 'TenderOptima'} <{smtp_creds.user}>"
-    msg["To"] = recipient
+    att_data = load_attachments(attachment_paths)
 
     async with db_manager.session() as session:
         thread = await EmailMessageDAO.get_thread_by_request_supplier_id(
@@ -362,21 +293,26 @@ async def send_reply(
         )
 
     subject = resolve_reply_subject(request, rs.tracking_id, thread)
-    msg["Subject"] = subject
-
     in_reply_to, references = build_threading_headers(
         thread, rs.smtp_message_id
     )
-    if in_reply_to:
-        msg["In-Reply-To"] = in_reply_to
-    if references:
-        msg["References"] = references
-
     outbound_message_id = make_message_id(smtp_creds.user)
-    msg["Message-ID"] = outbound_message_id
+    msg = build_message(
+        body,
+        attachments=att_data,
+        headers={
+            "From": f"{user.company_name or 'TenderOptima'} "
+            f"<{smtp_creds.user}>",
+            "To": recipient,
+            "Subject": subject,
+            "In-Reply-To": in_reply_to or None,
+            "References": references or None,
+            "Message-ID": outbound_message_id,
+        },
+    )
 
     try:
-        _send_mime(msg, recipient, smtp_creds)
+        send_message(msg, recipient, smtp_creds)
         logger.info("Reply sent via SMTP", rs_id=rs_id, recipient=recipient)
     except (smtplib.SMTPException, UnicodeEncodeError, ValueError) as exc:
         logger.exception(
@@ -463,24 +399,7 @@ async def send_custom_email(
             reason=exc.reason,
         )
         return {"status": "error", "reason": exc.reason}
-    att_data = _prepare_attachments(attachment_paths)
-    if att_data:
-        msg = MIMEMultipart()
-        msg.attach(MIMEText(body, "plain", "utf-8"))
-        for att in att_data:
-            part = MIMEBase("application", "octet-stream")
-            part.set_payload(att["data"])
-            encoders.encode_base64(part)
-            part.add_header(
-                "Content-Disposition",
-                f'attachment; filename="{att["filename"]}"',
-            )
-            msg.attach(part)
-    else:
-        msg = MIMEText(body, "plain", "utf-8")
-
-    msg["From"] = f"{user.company_name or 'TenderOptima'} <{smtp_creds.user}>"
-    msg["To"] = recipient
+    att_data = load_attachments(attachment_paths)
 
     async with db_manager.session() as session:
         thread = await EmailMessageDAO.get_thread_by_request_supplier_id(
@@ -488,21 +407,26 @@ async def send_custom_email(
         )
 
     resolved_subject = resolve_reply_subject(request, rs.tracking_id, thread)
-    msg["Subject"] = resolved_subject
-
     in_reply_to, references = build_threading_headers(
         thread, rs.smtp_message_id
     )
-    if in_reply_to:
-        msg["In-Reply-To"] = in_reply_to
-    if references:
-        msg["References"] = references
-
     outbound_message_id = make_message_id(smtp_creds.user)
-    msg["Message-ID"] = outbound_message_id
+    msg = build_message(
+        body,
+        attachments=att_data,
+        headers={
+            "From": f"{user.company_name or 'TenderOptima'} "
+            f"<{smtp_creds.user}>",
+            "To": recipient,
+            "Subject": resolved_subject,
+            "In-Reply-To": in_reply_to or None,
+            "References": references or None,
+            "Message-ID": outbound_message_id,
+        },
+    )
 
     try:
-        _send_mime(msg, recipient, smtp_creds)
+        send_message(msg, recipient, smtp_creds)
         logger.info(
             "Custom email sent via SMTP",
             rs_id=rs_id,
@@ -609,32 +533,23 @@ async def send_forward(
         for a in (original.attachments or [])
         if include_attachments and isinstance(a, dict) and a.get("path")
     ]
-    att_data = _prepare_attachments(paths)
-    if att_data:
-        msg = MIMEMultipart()
-        msg.attach(MIMEText(body, "plain", "utf-8"))
-        for att in att_data:
-            part = MIMEBase("application", "octet-stream")
-            part.set_payload(att["data"])
-            encoders.encode_base64(part)
-            part.add_header(
-                "Content-Disposition",
-                "attachment",
-                filename=("utf-8", "", att["filename"]),
-            )
-            msg.attach(part)
-    else:
-        msg = MIMEText(body, "plain", "utf-8")
-
+    att_data = load_attachments(paths)
     subject = forward_subject(original.subject)
-    msg["From"] = f"{user.company_name or 'TenderOptima'} <{smtp_creds.user}>"
-    msg["To"] = to_email
-    msg["Subject"] = subject
     forward_message_id = make_message_id(smtp_creds.user)
-    msg["Message-ID"] = forward_message_id
+    msg = build_message(
+        body,
+        attachments=att_data,
+        headers={
+            "From": f"{user.company_name or 'TenderOptima'} "
+            f"<{smtp_creds.user}>",
+            "To": to_email,
+            "Subject": subject,
+            "Message-ID": forward_message_id,
+        },
+    )
 
     try:
-        _send_mime(msg, to_email, smtp_creds)
+        send_message(msg, to_email, smtp_creds)
         logger.info("Forward sent via SMTP", message_id=message_id)
     except (smtplib.SMTPException, UnicodeEncodeError, ValueError) as exc:
         logger.exception("SMTP send failed for forward", error=str(exc))
@@ -721,7 +636,7 @@ async def send_emails(self, request_id: str) -> dict:
     failed = 0
     results: list[SendResult] = []
     skipped_unsubscribed: list[uuid.UUID] = []
-    attachment_data = _prepare_attachments(request.attachment_paths)
+    attachment_data = load_attachments(request.attachment_paths)
 
     try:
         with smtp_connection(smtp_creds) as smtp:
