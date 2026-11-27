@@ -71,7 +71,7 @@
 								<span class="shrink-0 text-xs text-dimmed tabular-nums">{{ formatDate(item.created_at) }}</span>
 							</span>
 							<span class="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-								<span class="size-1.5 shrink-0 rounded-full" :class="statusDotClass(item.status)" />
+								<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getTzRunStatusColor(item.status))" />
 								<span class="shrink-0" :class="getTzRunStatusColor(item.status) === 'error' ? 'text-error' : ''">
 									{{ getTzRunStatusLabel(item.status) }}
 								</span>
@@ -188,6 +188,7 @@
 <script lang="ts" setup>
 import type { TZAnalysisHistoryPageResponse, TZAnalysisListItem } from '#shared/types'
 import {
+	badgeDotClass,
 	getTzRunStatusColor,
 	getTzRunStatusLabel,
 	TZAnalysisHistoryGroup,
@@ -223,16 +224,6 @@ const mobileTabs = [
 	{ label: 'Активные', value: TZAnalysisHistoryGroup.ACTIVE },
 	{ label: 'Завершённые', value: TZAnalysisHistoryGroup.COMPLETED },
 ]
-
-function statusDotClass(status: string): string {
-	return ({
-		success: 'bg-success',
-		warning: 'bg-warning',
-		error: 'bg-error',
-		primary: 'bg-primary',
-		info: 'bg-info',
-	} as Record<string, string>)[getTzRunStatusColor(status)] ?? 'bg-dimmed'
-}
 
 function mobileMenu(item: TZAnalysisListItem) {
 	return [[

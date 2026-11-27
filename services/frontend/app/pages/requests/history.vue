@@ -74,7 +74,7 @@
 								<span class="shrink-0 text-xs text-dimmed tabular-nums">{{ formatShortDate(req.created_at) }}</span>
 							</span>
 							<span class="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-								<span class="size-1.5 shrink-0 rounded-full" :class="statusDotClass(req.status)" />
+								<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStatusColor(req.status))" />
 								<span class="shrink-0">{{ getRequestStatusLabel(req.status) }}</span>
 								<span v-if="showMessageStats(req)" class="truncate">· {{ compactStatsLabel(req) }}</span>
 								<span
@@ -238,6 +238,7 @@
 <script lang="ts" setup>
 import type { RequestHistoryPageResponse, RequestResponse } from '#shared/types'
 import {
+	badgeDotClass,
 	getRequestStatusColor,
 	getRequestStatusLabel,
 	RequestHistoryGroup,
@@ -350,17 +351,6 @@ function formatShortDate(value: string): string {
 	return d.getFullYear() === new Date().getFullYear()
 		? `${dd}.${mm}`
 		: `${dd}.${mm}.${String(d.getFullYear()).slice(2)}`
-}
-
-function statusDotClass(status: string): string {
-	const color = getRequestStatusColor(status)
-	return ({
-		success: 'bg-success',
-		warning: 'bg-warning',
-		error: 'bg-error',
-		primary: 'bg-primary',
-		info: 'bg-info',
-	} as Record<string, string>)[color] ?? 'bg-dimmed'
 }
 
 // phones: "писем 3 · ответили 2" in one short line

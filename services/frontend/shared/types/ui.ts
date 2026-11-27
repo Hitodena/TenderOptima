@@ -49,6 +49,19 @@ export const SUPPLIER_STATUS_LABEL: Record<RequestSupplierStatus, string> = {
 	[RequestSupplierStatus.FAILED]: 'Ошибка',
 };
 
+const BADGE_DOT_CLASS: Partial<Record<BadgeColor, string>> = {
+	success: 'bg-success',
+	warning: 'bg-warning',
+	error: 'bg-error',
+	primary: 'bg-primary',
+	info: 'bg-info',
+};
+
+/** Background class of the small status dot next to a badge color. */
+export function badgeDotClass(color: BadgeColor): string {
+	return BADGE_DOT_CLASS[color] ?? 'bg-dimmed';
+}
+
 export function getRequestStatusColor(s: string): BadgeColor {
 	return REQUEST_STATUS_COLOR[s as RequestStatus] ?? 'neutral';
 }
