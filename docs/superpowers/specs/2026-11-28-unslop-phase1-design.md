@@ -10,6 +10,8 @@ The codebase has a lot of repeated, unoptimized code. A change has to be made in
 
 - Steps 0–8 of the plan: test env (0), the dead `api/subscriptions/usage.py` and `worker_can_*` moved out of the API layer (1), `BaseDAO` without try/except/log wrappers (2), one outgoing-mail module with RFC 2231 filenames (3), `_send_thread_letter` instead of two copies (4), ownership/404 helpers (5), `useApi.getBlob` (6), status helpers in `ui.ts` and `useSearchPolling` built on `useRunStatusPolling` (7), one domain normalizer in the parser (8).
 
+Dropped while planning (2026-11-28, see the plan's "Dropped" section): the polling merge in step 7 and step 8 (parser domains). Neither makes an interface simpler, and step 8 would change contact matching in untested code.
+
 ## Non-goals
 
 - Steps 9–13 (OpenAPI types, plan prices from the backend, a canonical requirement tree, `utils/` into domain packages, splitting page monoliths). These wait for the owner's answers to the questions in the plan.
