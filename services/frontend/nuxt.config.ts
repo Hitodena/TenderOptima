@@ -10,6 +10,8 @@ export default defineNuxtConfig({
 		'@nuxt/eslint',
 		'nuxt-skill-hub',
 	],
+	// without explicit targets skill-hub autodetects agents and writes .cursor/
+	skillHub: { targets: ['claude-code'] },
 	css: ['~/assets/css/main.css'],
 
 	runtimeConfig: {
