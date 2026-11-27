@@ -47,7 +47,7 @@ from backend.db.dao import (
     TZCreationMessageDAO,
     TZCreationSessionDAO,
 )
-from backend.db.models import User
+from backend.db.models import TZCreationSession, User
 from backend.enums import (
     TZAnalysisRunStatus,
     TZCreationMessageRole,
@@ -106,6 +106,20 @@ async def _get_owned_session(
             detail="TZ creation session not found",
         )
     return row
+
+
+async def _update_owned_session(
+    session: AsyncSession, session_id: uuid.UUID, **values
+) -> TZCreationSession:
+    updated = await TZCreationSessionDAO.update_fields(
+        session, session_id, **values
+    )
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="TZ creation session not found",
+        )
+    return updated
 
 
 def _ensure_message_quota(row) -> None:
@@ -326,17 +340,12 @@ async def upload_tz_creation_source(
             session, current_user, page_count=max(page_count, 1)
         )
 
-        updated = await TZCreationSessionDAO.update_fields(
+        await _update_owned_session(
             session,
             row.id,
             source_tz_filename=safe_name,
             status=TZCreationStatus.PROCESSING.value,
         )
-        if not updated:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="TZ creation session not found",
-            )
         save_tz_creation_file(row.id, tz_path)
 
     queue_tz_creation_extract.delay(str(row.id))  # type: ignore[attr-defined]
@@ -433,16 +442,11 @@ async def send_tz_creation_message(
     }
     if is_first_from_scratch or is_first_refine:
         update_kwargs["context"] = context
-    updated = await TZCreationSessionDAO.update_fields(
+    updated = await _update_owned_session(
         session,
         row.id,
         **update_kwargs,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="TZ creation session not found",
-        )
     logger.info(
         "TZ creation turn completed",
         session_id=str(row.id),
@@ -635,16 +639,11 @@ async def update_tz_creation_hierarchy(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZCreationSessionDetailResponse:
     row = await _get_owned_session(session, session_id, current_user.id)
-    updated = await TZCreationSessionDAO.update_fields(
+    updated = await _update_owned_session(
         session,
         row.id,
         draft_hierarchy=body.draft_hierarchy,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="TZ creation session not found",
-        )
     return await _session_response(session, updated)
 
 
@@ -666,16 +665,11 @@ async def update_tz_creation_context(
     context.pop("domain", None)
     if "note" not in context:
         context["note"] = ""
-    updated = await TZCreationSessionDAO.update_fields(
+    updated = await _update_owned_session(
         session,
         row.id,
         context=context,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="TZ creation session not found",
-        )
     return await _session_response(session, updated)
 
 
@@ -691,16 +685,11 @@ async def update_tz_creation_fields(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZCreationSessionDetailResponse:
     row = await _get_owned_session(session, session_id, current_user.id)
-    updated = await TZCreationSessionDAO.update_fields(
+    updated = await _update_owned_session(
         session,
         row.id,
         fields=[field.model_dump() for field in body.fields],
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="TZ creation session not found",
-        )
     return await _session_response(session, updated)
 
 
@@ -819,16 +808,11 @@ async def complete_tz_creation_session(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Cannot complete session in status '{row.status}'",
         )
-    updated = await TZCreationSessionDAO.update_fields(
+    updated = await _update_owned_session(
         session,
         row.id,
         status=TZCreationStatus.COMPLETED.value,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="TZ creation session not found",
-        )
     logger.info(
         "TZ creation session completed",
         session_id=str(row.id),
