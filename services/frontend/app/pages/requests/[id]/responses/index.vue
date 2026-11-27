@@ -1310,8 +1310,7 @@ definePageMeta({ layout: 'default' })
 
 const route = useRoute()
 const id = route.params.id as string
-const { get, post, patch, del } = useApi()
-const { $axios } = useNuxtApp()
+const { get, post, patch, del, getBlob } = useApi()
 const toast = useToast()
 const { formatDateTime, formatDateShort } = useFormatDate()
 
@@ -2396,19 +2395,8 @@ async function fetchComparison() {
 async function exportComparisonXlsx() {
 	exportingComparison.value = true
 	try {
-		const res = await $axios.get(
-			`/requests/${id}/analysis/comparison.xlsx`,
-			{ responseType: 'blob' },
-		)
-		const blob = res.data as Blob
-		const objectUrl = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = objectUrl
-		a.download = `request_${id}_comparison.xlsx`
-		document.body.appendChild(a)
-		a.click()
-		a.remove()
-		URL.revokeObjectURL(objectUrl)
+		const blob = await getBlob(`/requests/${id}/analysis/comparison.xlsx`)
+		saveBlob(blob, `request_${id}_comparison.xlsx`)
 	} catch {
 		toast.add({ title: 'Не удалось экспортировать XLSX', color: 'error' })
 	} finally {
@@ -2506,19 +2494,10 @@ async function downloadAttachment(att: Attachment) {
 		return
 	}
 	try {
-		const res = await $axios.get(
+		const blob = await getBlob(
 			`/requests/attachments/serve?attachment_path=${encodeURIComponent(att.path)}`,
-			{ responseType: 'blob' },
 		)
-		const blob = res.data as Blob
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = att.filename
-		document.body.appendChild(a)
-		a.click()
-		a.remove()
-		URL.revokeObjectURL(url)
+		saveBlob(blob, att.filename)
 	} catch {
 		toast.add({ title: 'Не удалось скачать файл', color: 'error' })
 	}
@@ -2623,19 +2602,11 @@ async function downloadZip(messageId?: string) {
 	zipping.value = true
 	try {
 		const query = messageId ? `?message_id=${encodeURIComponent(messageId)}` : ''
-		const res = await $axios.get(
+		const blob = await getBlob(
 			`/requests/${id}/suppliers/${rsId}/attachments.zip${query}`,
-			{ responseType: 'blob' },
 		)
-		const url = URL.createObjectURL(res.data as Blob)
-		const a = document.createElement('a')
-		a.href = url
 		const company = selectedThread.value?.supplier.company_name || 'поставщик'
-		a.download = `Файлы — ${company}.zip`
-		document.body.appendChild(a)
-		a.click()
-		a.remove()
-		URL.revokeObjectURL(url)
+		saveBlob(blob, `Файлы — ${company}.zip`)
 	} catch (e: unknown) {
 		const status = (e as { response?: { status?: number } })?.response?.status
 		toast.add({

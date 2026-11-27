@@ -18,5 +18,15 @@ export function useApi() {
 	const patch = <T>(url: string, data?: unknown, config?: AxiosRequestConfig) =>
 		$axios.patch<T>(url, data, config).then((r) => r.data);
 
-	return { get, post, put, del, patch };
+	const getBlob = (url: string, config?: AxiosRequestConfig) =>
+		$axios
+			.get<Blob>(url, { ...config, responseType: 'blob' })
+			.then((r) => r.data);
+
+	const postBlob = (url: string, data?: unknown, config?: AxiosRequestConfig) =>
+		$axios
+			.post<Blob>(url, data, { ...config, responseType: 'blob' })
+			.then((r) => r.data);
+
+	return { get, post, put, del, patch, getBlob, postBlob };
 }

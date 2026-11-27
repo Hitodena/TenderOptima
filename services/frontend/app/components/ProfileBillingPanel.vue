@@ -1,8 +1,7 @@
 <script lang="ts" setup>
 import type { BillingDocumentResponse } from '#shared/types'
 
-const { get } = useApi()
-const { $axios } = useNuxtApp()
+const { get, getBlob } = useApi()
 const toast = useToast()
 
 const billingDocuments = ref<BillingDocumentResponse[]>([])
@@ -28,20 +27,10 @@ async function downloadBillingDocument(
 	docType: 'invoice' | 'act',
 ) {
 	try {
-		const res = await $axios.get(
-			`/billing/documents/${doc.id}/download`,
-			{
-				params: { type: docType },
-				responseType: 'blob',
-			},
-		)
-		const blob = res.data as Blob
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = `${doc.receipt_id}-${docType}.pdf`
-		a.click()
-		URL.revokeObjectURL(url)
+		const blob = await getBlob(`/billing/documents/${doc.id}/download`, {
+			params: { type: docType },
+		})
+		saveBlob(blob, `${doc.receipt_id}-${docType}.pdf`)
 	} catch {
 		toast.add({ title: 'Не удалось скачать документ', color: 'error' })
 	}

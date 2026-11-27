@@ -560,7 +560,7 @@ import { t } from '~/constants/translations'
 
 definePageMeta({ layout: 'default' })
 
-const { get, post, del: delReq } = useApi()
+const { get, post, del: delReq, getBlob } = useApi()
 const { formatDate, formatTime } = useFormatDate()
 const toast = useToast()
 const requestUrl = useRequestURL()
@@ -786,16 +786,10 @@ async function downloadIdeaAttachment(att: IdeaAttachment) {
 	if (!att.path || downloadingAttachmentPath.value) return
 	downloadingAttachmentPath.value = att.path
 	try {
-		const blob = await get<Blob>(
+		const blob = await getBlob(
 			`/feedback/ideas/attachments/serve?attachment_path=${encodeURIComponent(att.path)}`,
-			{ responseType: 'blob' },
 		)
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = att.filename || 'attachment'
-		a.click()
-		URL.revokeObjectURL(url)
+		saveBlob(blob, att.filename || 'attachment')
 	} catch {
 		toast.add({ title: 'Не удалось скачать файл', color: 'error' })
 	} finally {
