@@ -498,7 +498,7 @@ v-else-if="getOfferValueTrend(supplier.values[req], supplier.previous_values?.[r
 v-if="comparisonExplanationTooltip(supplier, req)"
 																:text="supplier.explanations?.[req] || ''">
 																<UBadge
-																	:color="comparisonStatusColor(supplier.statuses[req]!)"
+																	:color="getTzItemStatusColor(supplier.statuses[req] as TZAnalysisStatus)"
 																	variant="subtle" size="sm"
 																	class="cursor-help">
 																	{{ comparisonStatusLabel(supplier.statuses[req]!) }}
@@ -506,7 +506,7 @@ v-if="comparisonExplanationTooltip(supplier, req)"
 															</UTooltip>
 															<UBadge
 v-else
-																:color="comparisonStatusColor(supplier.statuses[req]!)"
+																:color="getTzItemStatusColor(supplier.statuses[req] as TZAnalysisStatus)"
 																variant="subtle" size="sm">
 																{{ comparisonStatusLabel(supplier.statuses[req]!) }}
 															</UBadge>
@@ -1271,7 +1271,7 @@ import type {
 	TZAnalysisStatus,
 	UserResponse,
 } from '#shared/types'
-import { TZAnalysisRunStatus } from '#shared/types'
+import { TZAnalysisRunStatus, getTzItemStatusColor } from '#shared/types'
 import {
 	buildComparisonSupplierLetterBody,
 	buildEmailMismatchLetterBody,
@@ -2444,13 +2444,6 @@ function comparisonStatusLabel(status: string) {
 	if (status === 'missing') return 'Не закрыто'
 	if (status === 'not_found') return 'Не упомянуто'
 	return status
-}
-
-function comparisonStatusColor(status: string) {
-	if (status === 'met') return 'success'
-	if (status === 'partial') return 'warning'
-	if (status === 'missing') return 'error'
-	return 'neutral'
 }
 
 function matchStatusIcon(status: TZAnalysisStatus) {
