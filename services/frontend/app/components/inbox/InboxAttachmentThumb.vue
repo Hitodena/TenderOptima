@@ -33,7 +33,7 @@ const props = withDefaults(defineProps<{
 
 // one preview per stored file for the whole page: cards re-render often
 const cache = useState<Record<string, string | null>>('inbox-thumb-cache', () => ({}))
-const { $axios } = useNuxtApp()
+const { getBlob } = useApi()
 
 const kind = computed(() => fileKind(props.attachment.filename, props.attachment.content_type))
 const sizeClass = computed(() => (props.size === 'sm' ? 'w-8 h-10' : 'w-9 h-11'))
@@ -55,11 +55,10 @@ async function load() {
 	if (!path || !previewable.value || path in cache.value) return
 	cache.value[path] = null // mark as requested
 	try {
-		const res = await $axios.get(
+		const blob = await getBlob(
 			`/requests/attachments/thumbnail?width=96&attachment_path=${encodeURIComponent(path)}`,
-			{ responseType: 'blob' },
 		)
-		cache.value[path] = URL.createObjectURL(res.data as Blob)
+		cache.value[path] = URL.createObjectURL(blob)
 	} catch {
 		// no preview (broken file, old server): the file-type badge stays
 	}

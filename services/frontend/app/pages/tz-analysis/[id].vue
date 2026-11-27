@@ -869,8 +869,7 @@ definePageMeta({ layout: 'default' })
 const route = useRoute()
 const id = computed(() => route.params.id as string)
 
-const { get, post, patch } = useApi()
-const { $axios } = useNuxtApp()
+const { get, post, patch, getBlob, postBlob } = useApi()
 const toast = useToast()
 
 function openSubscriptionPage(): void {
@@ -2785,16 +2784,7 @@ async function updateItemStatus(index: number, status: TZAnalysisStatus) {
 }
 
 async function downloadBlob(url: string, filename: string) {
-	const res = await $axios.get(url, { responseType: 'blob' })
-	const blob = res.data as Blob
-	const objectUrl = URL.createObjectURL(blob)
-	const a = document.createElement('a')
-	a.href = objectUrl
-	a.download = filename
-	document.body.appendChild(a)
-	a.click()
-	a.remove()
-	URL.revokeObjectURL(objectUrl)
+	saveBlob(await getBlob(url), filename)
 }
 
 async function exportTzXlsx() {
@@ -2810,24 +2800,12 @@ async function generateDocx() {
 	patchLetterClosingInEditor()
 	docxGenerating.value = true
 	try {
-		const res = await $axios.post(
-			`/tz-analysis/${analysis.value.id}/docx`,
-			{
-				selected_indices: tzSelectedIndices.value,
-				deadline_date: docxDeadline.value.trim() || null,
-				paragraphs: letterTextToParagraphs(letterEditorText.value),
-			},
-			{ responseType: 'blob' },
-		)
-		const blob = res.data as Blob
-		const objectUrl = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = objectUrl
-		a.download = `clarification_${analysis.value.id}.docx`
-		document.body.appendChild(a)
-		a.click()
-		a.remove()
-		URL.revokeObjectURL(objectUrl)
+		const blob = await postBlob(`/tz-analysis/${analysis.value.id}/docx`, {
+			selected_indices: tzSelectedIndices.value,
+			deadline_date: docxDeadline.value.trim() || null,
+			paragraphs: letterTextToParagraphs(letterEditorText.value),
+		})
+		saveBlob(blob, `clarification_${analysis.value.id}.docx`)
 		toast.add({ title: 'DOCX сформирован', color: 'success', icon: 'i-lucide-check' })
 	} catch (e: unknown) {
 		const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail

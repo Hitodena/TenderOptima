@@ -318,8 +318,7 @@ import type {
 import { t } from '~/constants/translations'
 import { getApiErrorDetail } from '#shared/utils/apiError'
 
-const { get } = useApi()
-const { $axios } = useNuxtApp()
+const { get, getBlob } = useApi()
 const { formatDate, formatTime } = useFormatDate()
 const toast = useToast()
 
@@ -417,11 +416,10 @@ async function loadImagePreviews(attachments: AdminAnalysisAttachment[]) {
 	for (const att of attachments) {
 		if (!isImageAttachment(att)) continue
 		try {
-			const res = await $axios.get(
+			const blob = await getBlob(
 				`/admin/attachments/serve?attachment_path=${encodeURIComponent(att.path)}`,
-				{ responseType: 'blob' },
 			)
-			next[att.path] = URL.createObjectURL(res.data as Blob)
+			next[att.path] = URL.createObjectURL(blob)
 		}
 		catch {
 			// preview is optional
@@ -490,18 +488,10 @@ async function selectItem(messageId: string) {
 async function downloadAttachment(att: AdminAnalysisAttachment) {
 	downloadingPath.value = att.path
 	try {
-		const res = await $axios.get(
+		const blob = await getBlob(
 			`/admin/attachments/serve?attachment_path=${encodeURIComponent(att.path)}`,
-			{ responseType: 'blob' },
 		)
-		const url = URL.createObjectURL(res.data as Blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = att.filename
-		document.body.appendChild(a)
-		a.click()
-		a.remove()
-		URL.revokeObjectURL(url)
+		saveBlob(blob, att.filename)
 	}
 	catch {
 		toast.add({ title: t('admin.analysisDebug.downloadError'), color: 'error' })

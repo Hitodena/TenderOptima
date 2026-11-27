@@ -18,7 +18,7 @@ const props = defineProps<{
 
 const isOpen = defineModel<boolean>('open', { default: false })
 
-const { get, put, post } = useApi()
+const { get, put, post, getBlob } = useApi()
 const toast = useToast()
 
 const billingProfile = reactive<BillingProfileForm>(emptyBillingProfileForm())
@@ -138,16 +138,10 @@ async function extractBillingProfile() {
 
 async function downloadInvoice(doc: BillingDocumentResponse) {
 	try {
-		const blob = await get<Blob>(`/billing/documents/${doc.id}/download`, {
+		const blob = await getBlob(`/billing/documents/${doc.id}/download`, {
 			params: { type: 'invoice' },
-			responseType: 'blob',
 		})
-		const url = URL.createObjectURL(blob)
-		const a = document.createElement('a')
-		a.href = url
-		a.download = `${doc.receipt_id}-invoice.pdf`
-		a.click()
-		URL.revokeObjectURL(url)
+		saveBlob(blob, `${doc.receipt_id}-invoice.pdf`)
 	} catch {
 		// document was generated successfully; download failure is non-fatal
 	}

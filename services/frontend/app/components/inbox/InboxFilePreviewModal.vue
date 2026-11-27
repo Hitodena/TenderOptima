@@ -59,7 +59,7 @@ const props = defineProps<{
 const isOpen = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ download: [att: ThreadAttachment] }>()
 
-const { $axios } = useNuxtApp()
+const { getBlob } = useApi()
 const loading = ref(false)
 const error = ref<string | null>(null)
 const objectUrl = ref<string | null>(null)
@@ -83,11 +83,9 @@ async function load() {
 	}
 	loading.value = true
 	try {
-		const res = await $axios.get(
+		const blob = await getBlob(
 			`/requests/attachments/serve?attachment_path=${encodeURIComponent(att.path)}`,
-			{ responseType: 'blob' },
 		)
-		const blob = res.data as Blob
 		// the browser shows a PDF only when the blob says it is one
 		const type = isPdf.value ? 'application/pdf' : (blob.type || att.content_type || '')
 		objectUrl.value = URL.createObjectURL(new Blob([blob], { type }))

@@ -16,28 +16,20 @@ function saveBlobAsFile(blob: Blob, filename: string) {
 	const typedBlob = blob.type && blob.type !== 'application/octet-stream'
 		? blob
 		: new Blob([blob], { type: mime })
-	const objectUrl = URL.createObjectURL(typedBlob)
-
-	if (mime === 'application/pdf') {
-		window.open(objectUrl, '_blank', 'noopener,noreferrer')
-		window.setTimeout(() => URL.revokeObjectURL(objectUrl), 120_000)
+	if (mime !== 'application/pdf') {
+		saveBlob(typedBlob, filename)
 		return
 	}
-
-	const anchor = document.createElement('a')
-	anchor.href = objectUrl
-	anchor.download = filename
-	document.body.appendChild(anchor)
-	anchor.click()
-	anchor.remove()
-	URL.revokeObjectURL(objectUrl)
+	const objectUrl = URL.createObjectURL(typedBlob)
+	window.open(objectUrl, '_blank', 'noopener,noreferrer')
+	window.setTimeout(() => URL.revokeObjectURL(objectUrl), 120_000)
 }
 
 export function useTzAnalysisFiles(
 	analysisId: Ref<string | null | undefined>,
 	tzFilename?: Ref<string | null | undefined>,
 ) {
-	const { $axios } = useNuxtApp()
+	const { getBlob } = useApi()
 	const toast = useToast()
 
 	async function openAnalysisFile(kind: 'tz' | 'kp', filename: string) {
@@ -50,8 +42,7 @@ export function useTzAnalysisFiles(
 			: `/tz-analysis/${analysisId.value}/files/kp?filename=${encodeURIComponent(safeName)}`
 
 		try {
-			const res = await $axios.get(url, { responseType: 'blob' })
-			saveBlobAsFile(res.data as Blob, safeName)
+			saveBlobAsFile(await getBlob(url), safeName)
 		} catch {
 			toast.add({
 				title: kind === 'tz' ? 'Файл ТЗ недоступен' : 'Файл КП недоступен',
@@ -82,8 +73,7 @@ export function useTzAnalysisFiles(
 		if (!safeName) return
 		const url = `/tz-analysis/${analysisId.value}/suppliers/${supplierId}/files/kp?filename=${encodeURIComponent(safeName)}`
 		try {
-			const res = await $axios.get(url, { responseType: 'blob' })
-			saveBlobAsFile(res.data as Blob, safeName)
+			saveBlobAsFile(await getBlob(url), safeName)
 		} catch {
 			toast.add({
 				title: 'Файл КП недоступен',

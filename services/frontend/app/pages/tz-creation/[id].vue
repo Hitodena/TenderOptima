@@ -526,8 +526,7 @@ definePageMeta({ layout: 'default', middleware: 'admin' })
 const route = useRoute()
 const sessionId = route.params.id as string
 
-const { get, post, patch } = useApi()
-const { $axios } = useNuxtApp()
+const { get, post, patch, getBlob } = useApi()
 const toast = useToast()
 const { formatDate } = useFormatDate()
 
@@ -994,16 +993,7 @@ async function submitUpload() {
 /* --- Export / finalize --- */
 
 async function downloadBlob(url: string, filename: string) {
-	const res = await $axios.get(url, { responseType: 'blob' })
-	const blob = res.data as Blob
-	const objectUrl = URL.createObjectURL(blob)
-	const a = document.createElement('a')
-	a.href = objectUrl
-	a.download = filename
-	document.body.appendChild(a)
-	a.click()
-	a.remove()
-	URL.revokeObjectURL(objectUrl)
+	saveBlob(await getBlob(url), filename)
 }
 
 async function exportDocx() {
