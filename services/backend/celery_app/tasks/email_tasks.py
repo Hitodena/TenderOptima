@@ -247,24 +247,32 @@ async def _mark_rs_status(
     await RequestSupplierDAO.update_fields(session, rs_id, **values)
 
 
-@app.task(name="mail.reply", bind=True, max_retries=3, default_retry_delay=60)
-@async_task
-async def send_reply(
-    self, rs_id: str, body: str, attachment_paths: list[str] | None = None
+async def _send_thread_letter(
+    task,
+    rs_id: str,
+    body: str,
+    attachment_paths: list[str] | None,
+    *,
+    label: str,
 ) -> dict:
+    """Send ``body`` into the supplier thread of ``rs_id`` from the buyer.
+
+    The subject is always the one the supplier already sees in the thread.
+    ``label`` names the letter kind in logs only.
+    """
     db_manager = get_db_manager()
     rs_uuid = uuid.UUID(rs_id)
 
     async with db_manager.session() as session:
         rs = await RequestSupplierDAO.get_by_id(session, rs_uuid)
         if not rs:
-            logger.error("RequestSupplier not found for reply", rs_id=rs_id)
+            logger.error("RequestSupplier not found", rs_id=rs_id, kind=label)
             return {"status": "error", "reason": "rs_not_found"}
 
     supplier = rs.supplier
     recipient = rs.sent_to_email or supplier.main_email
     if not recipient:
-        logger.warning("No recipient for reply", rs_id=rs_id)
+        logger.warning("No recipient", rs_id=rs_id, kind=label)
         return {"status": "error", "reason": "no_recipient"}
 
     user = rs.request.user
@@ -272,7 +280,7 @@ async def send_reply(
 
     async with db_manager.session() as session:
         if not await worker_can_send_emails(session, user, count=1):
-            logger.warning("Email quota exhausted for reply", rs_id=rs_id)
+            logger.warning("Email quota exhausted", rs_id=rs_id, kind=label)
             return {"status": "error", "reason": "subscription_limit"}
 
     async with db_manager.session() as session:
@@ -281,7 +289,10 @@ async def send_reply(
         smtp_creds = resolve_smtp_credentials(account)
     except MailAccountUnavailableError as exc:
         logger.warning(
-            "Reply mail account unavailable", rs_id=rs_id, reason=exc.reason
+            "Mail account unavailable",
+            rs_id=rs_id,
+            kind=label,
+            reason=exc.reason,
         )
         return {"status": "error", "reason": exc.reason}
 
@@ -313,12 +324,17 @@ async def send_reply(
 
     try:
         send_message(msg, recipient, smtp_creds)
-        logger.info("Reply sent via SMTP", rs_id=rs_id, recipient=recipient)
+        logger.info(
+            "Thread letter sent via SMTP",
+            rs_id=rs_id,
+            kind=label,
+            recipient=recipient,
+        )
     except (smtplib.SMTPException, UnicodeEncodeError, ValueError) as exc:
         logger.exception(
-            "SMTP send failed for reply", rs_id=rs_id, error=str(exc)
+            "SMTP send failed", rs_id=rs_id, kind=label, error=str(exc)
         )
-        raise self.retry(exc=exc) from exc  # type: ignore[attr-defined]
+        raise task.retry(exc=exc) from exc
 
     async with db_manager.session() as session:
         await EmailMessageDAO.create(
@@ -346,7 +362,20 @@ async def send_reply(
         "status": "sent",
         "rs_id": rs_id,
         "message_id": outbound_message_id,
+        "subject": subject,
     }
+
+
+@app.task(name="mail.reply", bind=True, max_retries=3, default_retry_delay=60)
+@async_task
+async def send_reply(
+    self, rs_id: str, body: str, attachment_paths: list[str] | None = None
+) -> dict:
+    result = await _send_thread_letter(
+        self, rs_id, body, attachment_paths, label="reply"
+    )
+    result.pop("subject", None)
+    return result
 
 
 @app.task(
@@ -360,112 +389,18 @@ async def send_custom_email(
     body: str,
     attachment_paths: list[str] | None = None,
 ) -> dict:
-    """Send a custom subject/body email in an existing supplier thread."""
-    db_manager = get_db_manager()
-    rs_uuid = uuid.UUID(rs_id)
+    """Send a custom body in an existing supplier thread.
 
-    async with db_manager.session() as session:
-        rs = await RequestSupplierDAO.get_by_id(session, rs_uuid)
-        if not rs:
-            logger.error(
-                "RequestSupplier not found for custom email", rs_id=rs_id
-            )
-            return {"status": "error", "reason": "rs_not_found"}
-
-    supplier = rs.supplier
-    recipient = rs.sent_to_email or supplier.main_email
-    if not recipient:
-        logger.warning("No recipient for custom email", rs_id=rs_id)
-        return {"status": "error", "reason": "no_recipient"}
-
-    user = rs.request.user
-    request = rs.request
-
-    async with db_manager.session() as session:
-        if not await worker_can_send_emails(session, user, count=1):
-            logger.warning(
-                "Email quota exhausted for custom email", rs_id=rs_id
-            )
-            return {"status": "error", "reason": "subscription_limit"}
-
-    async with db_manager.session() as session:
-        account = await MailAccountDAO.get_by_id(session, user.mail_account_id)
-    try:
-        smtp_creds = resolve_smtp_credentials(account)
-    except MailAccountUnavailableError as exc:
-        logger.warning(
-            "Custom email mail account unavailable",
-            rs_id=rs_id,
-            reason=exc.reason,
-        )
-        return {"status": "error", "reason": exc.reason}
-    att_data = load_attachments(attachment_paths)
-
-    async with db_manager.session() as session:
-        thread = await EmailMessageDAO.get_thread_by_request_supplier_id(
-            session, rs_uuid, dialogue_only=True
-        )
-
-    resolved_subject = resolve_reply_subject(request, rs.tracking_id, thread)
-    in_reply_to, references = build_threading_headers(
-        thread, rs.smtp_message_id
+    ``subject`` is accepted for API compatibility but not used: the letter
+    keeps the thread subject (see ``_send_thread_letter``).
+    """
+    return await _send_thread_letter(
+        task=self,
+        rs_id=rs_id,
+        body=body,
+        attachment_paths=attachment_paths,
+        label="custom email",
     )
-    outbound_message_id = make_message_id(smtp_creds.user)
-    msg = build_message(
-        body,
-        attachments=att_data,
-        headers={
-            "From": f"{user.company_name or 'TenderOptima'} "
-            f"<{smtp_creds.user}>",
-            "To": recipient,
-            "Subject": resolved_subject,
-            "In-Reply-To": in_reply_to or None,
-            "References": references or None,
-            "Message-ID": outbound_message_id,
-        },
-    )
-
-    try:
-        send_message(msg, recipient, smtp_creds)
-        logger.info(
-            "Custom email sent via SMTP",
-            rs_id=rs_id,
-            recipient=recipient,
-        )
-    except (smtplib.SMTPException, UnicodeEncodeError, ValueError) as exc:
-        logger.exception(
-            "SMTP send failed for custom email", rs_id=rs_id, error=str(exc)
-        )
-        raise self.retry(exc=exc) from exc  # type: ignore[attr-defined]
-
-    async with db_manager.session() as session:
-        await EmailMessageDAO.create(
-            session,
-            request_supplier_id=rs.id,
-            mail_account_id=account.id,
-            direction=EmailMessageDirection.OUTGOING,
-            message_id=outbound_message_id,
-            in_reply_to=in_reply_to,
-            subject=resolved_subject,
-            raw_body=body,
-            attachments=attachment_records(att_data),
-            received_at=datetime.now(UTC),
-            from_email=smtp_creds.user,
-            to_email=recipient,
-            mailbox_email=smtp_creds.user,
-        )
-        await _mark_rs_status(
-            session,
-            rs.id,
-            RequestSupplierStatus.REPLIED,
-        )
-
-    return {
-        "status": "sent",
-        "rs_id": rs_id,
-        "message_id": outbound_message_id,
-        "subject": resolved_subject,
-    }
 
 
 @app.task(
