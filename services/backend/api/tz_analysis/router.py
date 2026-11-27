@@ -52,7 +52,7 @@ from backend.celery_app.tasks.analysis_tasks import (
 )
 from backend.core.config import get_config
 from backend.db.dao import TZAnalysisDAO, TZAnalysisSupplierDAO
-from backend.db.models import User
+from backend.db.models import TZAnalysis, TZAnalysisSupplier, User
 from backend.enums import (
     TZAnalysisHistoryGroup,
     TZAnalysisRunStatus,
@@ -187,7 +187,7 @@ async def _run_kp_for_suppliers(
     for name in new_kp_names:
         if name not in merged_filenames:
             merged_filenames.append(name)
-    updated = await TZAnalysisDAO.update_fields(
+    await _update_analysis(
         session,
         row.id,
         kp_filenames=merged_filenames,
@@ -195,11 +195,6 @@ async def _run_kp_for_suppliers(
         or (new_kp_names[0] if new_kp_names else None),
         status=TZAnalysisRunStatus.ACTIVE.value,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     await _queue_supplier_kp_tasks(session, row.id, suppliers_to_run)
 
 
@@ -215,7 +210,7 @@ async def _get_owned_analysis(
     session: AsyncSession,
     analysis_id: uuid.UUID,
     user_id: uuid.UUID,
-):
+) -> TZAnalysis:
     row = await TZAnalysisDAO.get_by_id_and_user(session, analysis_id, user_id)
     if not row:
         raise HTTPException(
@@ -223,6 +218,46 @@ async def _get_owned_analysis(
             detail="Analysis not found",
         )
     return row
+
+
+async def _update_analysis(
+    session: AsyncSession, analysis_id: uuid.UUID, **values
+) -> TZAnalysis:
+    updated = await TZAnalysisDAO.update_fields(session, analysis_id, **values)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Analysis not found",
+        )
+    return updated
+
+
+async def _get_analysis_supplier(
+    session: AsyncSession, analysis_id: uuid.UUID, supplier_id: uuid.UUID
+) -> TZAnalysisSupplier:
+    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
+        session, supplier_id, analysis_id
+    )
+    if not supplier:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Supplier not found",
+        )
+    return supplier
+
+
+async def _update_supplier(
+    session: AsyncSession, supplier_id: uuid.UUID, **values
+) -> TZAnalysisSupplier:
+    updated = await TZAnalysisSupplierDAO.update_fields(
+        session, supplier_id, **values
+    )
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Supplier not found",
+        )
+    return updated
 
 
 async def _save_upload(
@@ -317,14 +352,7 @@ async def run_tz_analysis(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZAnalysisDetailResponse:
     """Save TZ for a draft analysis and enqueue TZ-only extraction."""
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if row.status not in (
         TZAnalysisRunStatus.DRAFT.value,
         TZAnalysisRunStatus.FAILED.value,
@@ -355,7 +383,7 @@ async def run_tz_analysis(
             page_count=max(page_count, 1),
         )
 
-        updated = await TZAnalysisDAO.update_fields(
+        await _update_analysis(
             session,
             row.id,
             tz_filename=tz_name,
@@ -374,11 +402,6 @@ async def run_tz_analysis(
             tz_requirements_count=0,
             status=TZAnalysisRunStatus.PROCESSING.value,
         )
-        if not updated:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Analysis not found",
-            )
         save_tz_only_file(row.id, tz_path)
 
     queue_tz_extract.delay(str(row.id))  # type: ignore[attr-defined]
@@ -387,14 +410,9 @@ async def run_tz_analysis(
         analysis_id=str(row.id),
         user_id=str(current_user.id),
     )
-    refreshed = await TZAnalysisDAO.get_by_id_and_user(
+    refreshed = await _get_owned_analysis(
         session, analysis_id, current_user.id
     )
-    if not refreshed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return await _session_response(session, refreshed)
 
 
@@ -489,7 +507,7 @@ async def run_tz_kp_analysis(
             )
             primary_kp = kp_names[0] if kp_names else None
 
-            updated = await TZAnalysisDAO.update_fields(
+            await _update_analysis(
                 session,
                 row.id,
                 kp_filename=primary_kp,
@@ -505,11 +523,6 @@ async def run_tz_kp_analysis(
                 tz_requirements_count=count_requirements(row.requirements_tz),
                 status=TZAnalysisRunStatus.PROCESSING.value,
             )
-            if not updated:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Analysis not found",
-                )
             save_kp_analysis_files(row.id, kp_paths)
         queue_tz_kp_compare.delay(str(row.id))  # type: ignore[attr-defined]
 
@@ -519,14 +532,9 @@ async def run_tz_kp_analysis(
         user_id=str(current_user.id),
         supplier_tasks=use_supplier_tasks,
     )
-    refreshed = await TZAnalysisDAO.get_by_id_and_user(
+    refreshed = await _get_owned_analysis(
         session, analysis_id, current_user.id
     )
-    if not refreshed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return await _session_response(session, refreshed)
 
 
@@ -592,14 +600,7 @@ async def complete_tz_analysis(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZAnalysisCompleteResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if row.status == TZAnalysisRunStatus.COMPLETED.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -610,16 +611,11 @@ async def complete_tz_analysis(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Analysis is still processing",
         )
-    updated = await TZAnalysisDAO.update_fields(
+    updated = await _update_analysis(
         session,
         row.id,
         status=TZAnalysisRunStatus.COMPLETED.value,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return TZAnalysisCompleteResponse(
         id=updated.id,
         status=TZAnalysisRunStatus(updated.status),
@@ -649,14 +645,7 @@ async def update_tz_requirements(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZAnalysisDetailResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if row.status != TZAnalysisRunStatus.ACTIVE.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -673,16 +662,11 @@ async def update_tz_requirements(
     }
     if body.requirements_kp is not None:
         update_payload["requirements_kp"] = body.requirements_kp
-    updated = await TZAnalysisDAO.update_fields(
+    updated = await _update_analysis(
         session,
         row.id,
         **update_payload,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     logger.info(
         "TZ requirements updated",
         analysis_id=str(analysis_id),
@@ -702,14 +686,7 @@ async def set_primary_kp(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZAnalysisDetailResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if row.status not in (
         TZAnalysisRunStatus.ACTIVE.value,
         TZAnalysisRunStatus.COMPLETED.value,
@@ -771,7 +748,7 @@ async def update_items_overrides(
         kp_filenames,
         row.kp_filename,
     )
-    updated = await TZAnalysisDAO.update_fields(
+    updated = await _update_analysis(
         session,
         analysis_id,
         items_overrides=merged,
@@ -783,11 +760,6 @@ async def update_items_overrides(
         missing_count=top_stats["missing_count"],
         not_found_count=top_stats["not_found_count"],
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     logger.info(
         "TZ items overrides updated",
         analysis_id=str(analysis_id),
@@ -809,14 +781,7 @@ async def confirm_tz_analysis(
     current_user: Annotated[User, Depends(get_current_user)],
     body: TZAnalysisConfirmRequest | None = None,
 ) -> TZAnalysisDetailResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if row.status != TZAnalysisRunStatus.ACTIVE.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -839,7 +804,7 @@ async def confirm_tz_analysis(
             detail="At least one TZ requirement is required",
         )
 
-    updated = await TZAnalysisDAO.update_fields(
+    await _update_analysis(
         session,
         row.id,
         requirements_tz=requirements_tz,
@@ -847,25 +812,15 @@ async def confirm_tz_analysis(
         confirmed=True,
         status=TZAnalysisRunStatus.ACTIVE.value,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
 
     logger.info(
         "TZ requirements confirmed",
         analysis_id=str(analysis_id),
         user_id=str(current_user.id),
     )
-    refreshed = await TZAnalysisDAO.get_by_id_and_user(
+    refreshed = await _get_owned_analysis(
         session, analysis_id, current_user.id
     )
-    if not refreshed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return await _session_response(session, refreshed)
 
 
@@ -966,16 +921,11 @@ async def create_tz_analysis_supplier(
             )
         save_supplier_kp_files(analysis_id, supplier.id, kp_paths)
 
-    updated = await TZAnalysisSupplierDAO.update_fields(
+    updated = await _update_supplier(
         session,
         supplier.id,
         kp_filenames=display_names,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
     logger.info(
         "TZ analysis supplier created",
         analysis_id=str(analysis_id),
@@ -1015,14 +965,7 @@ async def run_tz_supplier_kp_analysis(
             detail="Confirm TZ requirements before KP analysis",
         )
 
-    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
-        session, supplier_id, analysis_id
-    )
-    if not supplier:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
+    supplier = await _get_analysis_supplier(session, analysis_id, supplier_id)
 
     runnable = {
         TZAnalysisSupplierStatus.PENDING.value,
@@ -1042,14 +985,9 @@ async def run_tz_supplier_kp_analysis(
         supplier_id=str(supplier_id),
         user_id=str(current_user.id),
     )
-    refreshed = await TZAnalysisDAO.get_by_id_and_user(
+    refreshed = await _get_owned_analysis(
         session, analysis_id, current_user.id
     )
-    if not refreshed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return await _session_response(session, refreshed)
 
 
@@ -1067,14 +1005,7 @@ async def rename_tz_analysis_supplier(
 ) -> TZAnalysisSupplierItem:
     row = await _get_owned_analysis(session, analysis_id, current_user.id)
     _ensure_supplier_mutations_allowed(row)
-    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
-        session, supplier_id, analysis_id
-    )
-    if not supplier:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
+    supplier = await _get_analysis_supplier(session, analysis_id, supplier_id)
     clean_name = body.name.strip()
     if clean_name != supplier.name and await TZAnalysisSupplierDAO.name_exists(
         session,
@@ -1086,16 +1017,11 @@ async def rename_tz_analysis_supplier(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Supplier name already exists",
         )
-    updated = await TZAnalysisSupplierDAO.update_fields(
+    updated = await _update_supplier(
         session,
         supplier_id,
         name=clean_name,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
     return TZAnalysisSupplierItem.model_validate(updated)
 
 
@@ -1120,44 +1046,27 @@ async def set_supplier_primary_kp(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Analysis is not ready for primary KP selection",
         )
-    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
-        session, supplier_id, analysis_id
-    )
-    if not supplier:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
+    supplier = await _get_analysis_supplier(session, analysis_id, supplier_id)
     kp_filename = body.kp_filename.strip()
     if kp_filename not in (supplier.kp_filenames or []):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid primary KP",
         )
-    updated = await TZAnalysisSupplierDAO.update_fields(
+    await _update_supplier(
         session,
         supplier_id,
         primary_kp_filename=kp_filename,
     )
-    if not updated:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
     logger.info(
         "Supplier primary KP updated",
         analysis_id=str(analysis_id),
         supplier_id=str(supplier_id),
         kp_filename=kp_filename,
     )
-    refreshed = await TZAnalysisDAO.get_by_id_and_user(
+    refreshed = await _get_owned_analysis(
         session, analysis_id, current_user.id
     )
-    if not refreshed:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
     return await _session_response(session, refreshed)
 
 
@@ -1174,14 +1083,7 @@ async def delete_tz_analysis_supplier(
 ) -> Response:
     row = await _get_owned_analysis(session, analysis_id, current_user.id)
     _ensure_supplier_mutations_allowed(row)
-    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
-        session, supplier_id, analysis_id
-    )
-    if not supplier:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
+    supplier = await _get_analysis_supplier(session, analysis_id, supplier_id)
     if supplier.status == TZAnalysisSupplierStatus.PROCESSING.value:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1236,14 +1138,7 @@ async def download_supplier_kp_file(
     ],
 ) -> FileResponse:
     await _get_owned_analysis(session, analysis_id, current_user.id)
-    supplier = await TZAnalysisSupplierDAO.get_by_id_and_analysis(
-        session, supplier_id, analysis_id
-    )
-    if not supplier:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Supplier not found",
-        )
+    supplier = await _get_analysis_supplier(session, analysis_id, supplier_id)
     kp_path = resolve_supplier_kp_file_by_display_name(
         analysis_id,
         supplier_id,
@@ -1286,14 +1181,7 @@ async def download_tz_analysis_file(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> FileResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if not row.tz_filename:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1327,14 +1215,7 @@ async def download_kp_analysis_file(
         Query(min_length=1, max_length=512, description="KP display filename"),
     ],
 ) -> FileResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
 
     kp_path = resolve_kp_file_by_display_name(
         analysis_id,
@@ -1378,14 +1259,7 @@ async def export_tz_analysis_xlsx(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> Response:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if not _is_export_ready(
         row.status,
         bool(row.confirmed),
@@ -1427,14 +1301,7 @@ async def preview_tz_analysis_letter(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> TZAnalysisPreviewResponse:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if not _is_export_ready(
         row.status,
         bool(row.confirmed),
@@ -1478,14 +1345,7 @@ async def export_tz_analysis_docx(
     session: Annotated[AsyncSession, Depends(get_session)],
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> Response:
-    row = await TZAnalysisDAO.get_by_id_and_user(
-        session, analysis_id, current_user.id
-    )
-    if not row:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analysis not found",
-        )
+    row = await _get_owned_analysis(session, analysis_id, current_user.id)
     if not _is_export_ready(
         row.status,
         bool(row.confirmed),
