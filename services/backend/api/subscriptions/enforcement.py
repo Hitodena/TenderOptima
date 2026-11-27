@@ -1,17 +1,14 @@
 """Subscription gate checks before module 1/2 actions."""
 
-from datetime import UTC, datetime
-
 from backend.core.config import Config
 from backend.db.dao import SubscriptionDAO
 from backend.db.models import Subscription, User
-from backend.utils.subscription_catalog import (
-    resolve_subscription_limits,
-    resolve_tz_kp_upload_limit,
-)
+from backend.utils.subscription_catalog import resolve_tz_kp_upload_limit
 from backend.utils.subscription_usage import (
     SubscriptionUsageDAO,
     pages_analysis_remaining_for_user,
+    subscription_is_usable,
+    subscription_limits,
 )
 from backend.utils.trial import mailing_needs_trial
 from fastapi import HTTPException, status
@@ -42,17 +39,6 @@ class SubscriptionLimitExceeded(HTTPException):
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
-def _subscription_is_usable(subscription: Subscription) -> bool:
-    if not subscription.is_active:
-        return False
-    if subscription.expires_at is None:
-        return True
-    expires = subscription.expires_at
-    if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=UTC)
-    return expires > datetime.now(UTC)
-
-
 async def _get_subscription_or_raise(
     session: AsyncSession,
     user: User,
@@ -66,7 +52,7 @@ async def _get_subscription_or_raise(
                 "message": "Subscription is not configured for this account",
             },
         )
-    if not _subscription_is_usable(subscription):
+    if not subscription_is_usable(subscription):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -75,19 +61,6 @@ async def _get_subscription_or_raise(
             },
         )
     return subscription
-
-
-def _resolved_limits(
-    subscription: Subscription,
-) -> tuple[int | None, int | None, int | None, int | None]:
-    return resolve_subscription_limits(
-        plan=subscription.plan,
-        geo_code=subscription.geo_code,
-        max_searches_per_month=subscription.max_searches_per_month,
-        max_emails_per_month=subscription.max_emails_per_month,
-        max_kp_processed_per_month=subscription.max_kp_processed_per_month,
-        max_pages_analyzed_per_month=subscription.max_pages_analyzed_per_month,
-    )
 
 
 def _ensure_module_enabled(
@@ -145,7 +118,7 @@ async def ensure_can_search(
     """Module 1: allow queuing one more supplier search this month."""
     subscription = await _get_subscription_or_raise(session, user)
     _ensure_module_enabled(subscription, module=1)
-    max_searches, _, _, _ = _resolved_limits(subscription)
+    max_searches, _, _, _ = subscription_limits(subscription)
     usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
     _ensure_quota(
         resource="searches",
@@ -177,7 +150,7 @@ async def ensure_can_send_emails(
                 ),
             },
         )
-    _, max_emails, _, _ = _resolved_limits(subscription)
+    _, max_emails, _, _ = subscription_limits(subscription)
     usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
     _ensure_quota(
         resource="emails",
@@ -185,40 +158,6 @@ async def ensure_can_send_emails(
         used=usage.emails_sent,
         requested=pending_count,
     )
-
-
-async def outbound_email_remaining(
-    session: AsyncSession,
-    user: User,
-) -> int | None:
-    """Outbound emails left this month, or None if unlimited."""
-    subscription = await SubscriptionDAO.get_by_user_id(session, user.id)
-    if subscription is None or not _subscription_is_usable(subscription):
-        return 0
-    if not subscription.module_1_enabled:
-        return 0
-    if mailing_needs_trial(subscription):
-        return 0
-    _, max_emails, _, _ = _resolved_limits(subscription)
-    if max_emails is None:
-        return None
-    usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
-    return max(0, max_emails - usage.emails_sent)
-
-
-async def worker_can_send_emails(
-    session: AsyncSession,
-    user: User,
-    *,
-    count: int = 1,
-) -> bool:
-    """Non-HTTP quota check for Celery tasks."""
-    if count <= 0:
-        return True
-    remaining = await outbound_email_remaining(session, user)
-    if remaining is None:
-        return True
-    return count <= remaining
 
 
 async def ensure_module_2_access(
@@ -237,7 +176,7 @@ async def ensure_module_2_work_allowed(
     """Module 2: allow starting TZ analysis when page quota is not exhausted."""
     subscription = await _get_subscription_or_raise(session, user)
     _ensure_module_enabled(subscription, module=2)
-    _, _, _, max_pages = _resolved_limits(subscription)
+    _, _, _, max_pages = subscription_limits(subscription)
     usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
     _ensure_quota(
         resource="pages_analyzed",
@@ -258,7 +197,7 @@ async def ensure_can_process_pages(
         return
     subscription = await _get_subscription_or_raise(session, user)
     _ensure_module_enabled(subscription, module=2)
-    _, _, _, max_pages = _resolved_limits(subscription)
+    _, _, _, max_pages = subscription_limits(subscription)
     usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
     _ensure_quota(
         resource="pages_analyzed",
