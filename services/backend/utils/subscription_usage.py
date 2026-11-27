@@ -15,6 +15,7 @@ from backend.db.models import (
     Subscription,
     TZAnalysis,
     TZAnalysisSupplier,
+    User,
 )
 from backend.enums import (
     EmailMessageDirection,
@@ -23,6 +24,7 @@ from backend.enums import (
     TZAnalysisSupplierStatus,
 )
 from backend.utils.subscription_catalog import resolve_subscription_limits
+from backend.utils.trial import mailing_needs_trial
 
 
 def month_start_utc() -> datetime:
@@ -201,7 +203,8 @@ class SubscriptionUsageDAO:
         return tz_pages + kp_pages
 
 
-def _subscription_is_usable(subscription: Subscription) -> bool:
+def subscription_is_usable(subscription: Subscription) -> bool:
+    """Active and not past ``expires_at`` (naive timestamps count as UTC)."""
     if not subscription.is_active:
         return False
     if subscription.expires_at is None:
@@ -212,18 +215,11 @@ def _subscription_is_usable(subscription: Subscription) -> bool:
     return expires > datetime.now(UTC)
 
 
-async def pages_analysis_remaining_for_user(
-    session: AsyncSession,
-    user_id: uuid.UUID,
-) -> int | None:
-    """Document pages left for analysis this month, or None if unlimited."""
-    stmt = select(Subscription).where(Subscription.user_id == user_id)
-    subscription = (await session.execute(stmt)).scalar_one_or_none()
-    if subscription is None or not _subscription_is_usable(subscription):
-        return 0
-    if not subscription.module_2_enabled:
-        return 0
-    _, _, _, max_pages = resolve_subscription_limits(
+def subscription_limits(
+    subscription: Subscription,
+) -> tuple[int | None, int | None, int | None, int | None]:
+    """Monthly (searches, emails, kp, pages) limits; None means unlimited."""
+    return resolve_subscription_limits(
         plan=subscription.plan,
         geo_code=subscription.geo_code,
         max_searches_per_month=subscription.max_searches_per_month,
@@ -231,7 +227,61 @@ async def pages_analysis_remaining_for_user(
         max_kp_processed_per_month=subscription.max_kp_processed_per_month,
         max_pages_analyzed_per_month=subscription.max_pages_analyzed_per_month,
     )
+
+
+async def _get_subscription(
+    session: AsyncSession, user_id: uuid.UUID
+) -> Subscription | None:
+    stmt = select(Subscription).where(Subscription.user_id == user_id)
+    return (await session.execute(stmt)).scalar_one_or_none()
+
+
+async def pages_analysis_remaining_for_user(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+) -> int | None:
+    """Document pages left for analysis this month, or None if unlimited."""
+    subscription = await _get_subscription(session, user_id)
+    if subscription is None or not subscription_is_usable(subscription):
+        return 0
+    if not subscription.module_2_enabled:
+        return 0
+    _, _, _, max_pages = subscription_limits(subscription)
     if max_pages is None:
         return None
     usage = await SubscriptionUsageDAO.get_for_user(session, user_id)
     return max(0, max_pages - usage.pages_analyzed)
+
+
+async def outbound_email_remaining(
+    session: AsyncSession,
+    user: User,
+) -> int | None:
+    """Outbound emails left this month, or None if unlimited."""
+    subscription = await _get_subscription(session, user.id)
+    if subscription is None or not subscription_is_usable(subscription):
+        return 0
+    if not subscription.module_1_enabled:
+        return 0
+    if mailing_needs_trial(subscription):
+        return 0
+    _, max_emails, _, _ = subscription_limits(subscription)
+    if max_emails is None:
+        return None
+    usage = await SubscriptionUsageDAO.get_for_user(session, user.id)
+    return max(0, max_emails - usage.emails_sent)
+
+
+async def worker_can_send_emails(
+    session: AsyncSession,
+    user: User,
+    *,
+    count: int = 1,
+) -> bool:
+    """Non-HTTP quota check for Celery tasks."""
+    if count <= 0:
+        return True
+    remaining = await outbound_email_remaining(session, user)
+    if remaining is None:
+        return True
+    return count <= remaining

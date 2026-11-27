@@ -71,6 +71,10 @@ from backend.utils.imap_poll import (
     build_poll_mailboxes,
 )
 from backend.utils.short_id import generate_tid
+from backend.utils.subscription_usage import (
+    outbound_email_remaining,
+    worker_can_send_emails,
+)
 from backend.utils.user_email_credentials import (
     MailAccountUnavailableError,
     SmtpCredentials,
@@ -319,10 +323,6 @@ async def send_reply(
     request = rs.request
 
     async with db_manager.session() as session:
-        from backend.api.subscriptions.enforcement import (
-            worker_can_send_emails,
-        )
-
         if not await worker_can_send_emails(session, user, count=1):
             logger.warning("Email quota exhausted for reply", rs_id=rs_id)
             return {"status": "error", "reason": "subscription_limit"}
@@ -446,10 +446,6 @@ async def send_custom_email(
     request = rs.request
 
     async with db_manager.session() as session:
-        from backend.api.subscriptions.enforcement import (
-            worker_can_send_emails,
-        )
-
         if not await worker_can_send_emails(session, user, count=1):
             logger.warning(
                 "Email quota exhausted for custom email", rs_id=rs_id
@@ -582,10 +578,6 @@ async def send_forward(
 
     user = rs.request.user
     async with db_manager.session() as session:
-        from backend.api.subscriptions.enforcement import (
-            worker_can_send_emails,
-        )
-
         if not await worker_can_send_emails(session, user, count=1):
             logger.warning(
                 "Email quota exhausted for forward", message_id=message_id
@@ -687,11 +679,6 @@ async def send_emails(self, request_id: str) -> dict:
         if not pending:
             logger.warning("No pending suppliers", request_id=request_id)
             return {"sent": 0, "failed": 0}
-
-        from backend.api.subscriptions.enforcement import (
-            outbound_email_remaining,
-            worker_can_send_emails,
-        )
 
         user = request.user
         remaining = await outbound_email_remaining(session, user)
