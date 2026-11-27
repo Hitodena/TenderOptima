@@ -87,3 +87,28 @@ def test_load_attachments_strips_upload_prefix_and_skips_missing(tmp_path):
 def test_load_attachments_of_nothing():
     assert load_attachments(None) == []
     assert load_attachments([]) == []
+
+
+def test_send_message_keeps_addresses_validation_rejects(monkeypatch):
+    import smtplib
+
+    from backend.utils.email_outgoing import send_message
+    from backend.utils.user_email_credentials import SmtpCredentials
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        ehlo = starttls = login = quit = lambda self, *a: None
+
+        def sendmail(self, from_addr, to_addr, msg):
+            sent.append(to_addr)
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    creds = SmtpCredentials("smtp.x", 587, "me@x.ru", "p")
+    send_message(build_message("x"), "ops@corp.local", creds)
+    send_message(build_message("x"), "a@база-дров.бел", creds)
+    idn = "база-дров.бел".encode("idna").decode()
+    assert sent == ["ops@corp.local", f"a@{idn}"]

@@ -155,7 +155,11 @@ def send_message(
     msg: email.message.Message, recipient: str, creds: SmtpCredentials
 ) -> None:
     """Send one letter over a fresh SMTP connection."""
+    try:
+        envelope = encode_recipient_for_smtp(recipient)
+    except ValueError:
+        # validation also rejects working addresses (corp.local, display
+        # names); let the SMTP server decide, as sendmail did before
+        envelope = recipient
     with smtp_connection(creds) as smtp:
-        smtp.sendmail(
-            creds.user, encode_recipient_for_smtp(recipient), msg.as_string()
-        )
+        smtp.sendmail(creds.user, envelope, msg.as_string())
