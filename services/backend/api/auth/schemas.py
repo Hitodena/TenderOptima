@@ -5,6 +5,10 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from backend.api.subscriptions.schemas import SubscriptionResponse
+from backend.utils.reminder import (
+    DEFAULT_REMINDER_TEXT,
+    REMINDER_TEXT_MAX_LENGTH,
+)
 
 
 class RegisterCreate(BaseModel):
@@ -163,6 +167,16 @@ class UserResponse(BaseModel):
             ],
         ),
     ]
+    reminder_text: Annotated[
+        str,
+        Field(
+            default=DEFAULT_REMINDER_TEXT,
+            description=(
+                "Text of the reminder to silent suppliers, one for all "
+                "requests; {дата} becomes the day of the first letter"
+            ),
+        ),
+    ]
     agree_terms: Annotated[
         bool,
         Field(
@@ -267,5 +281,14 @@ class UserUpdate(BaseModel):
             examples=[
                 "С Уважением,\nспециалист отдела закупок\nИван Иванов\n(Email для связи: ivan@corp.ru)"
             ],
+        ),
+    ]
+    reminder_text: Annotated[
+        str | None,
+        Field(
+            default=None,
+            min_length=1,
+            max_length=REMINDER_TEXT_MAX_LENGTH,
+            description="Own text of the reminder to silent suppliers",
         ),
     ]

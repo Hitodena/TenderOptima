@@ -3,6 +3,7 @@ import uuid
 from loguru import logger
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from backend.db.dao.base_dao import BaseDAO
 from backend.db.models import Request
@@ -48,6 +49,28 @@ class RequestDAO(BaseDAO[Request]):
                 user_id=user_id,
             )
             raise
+
+    @classmethod
+    async def get_waiting_for_reminder(
+        cls, session: AsyncSession
+    ) -> list[Request]:
+        """Mailed requests with the reminder switched on and not yet sent."""
+        stmt = (
+            select(cls.model)
+            .where(
+                cls.model.remind_enabled.is_(True),
+                cls.model.reminder_sent_at.is_(None),
+                cls.model.is_demo.is_(False),
+                cls.model.status.in_(
+                    (
+                        RequestStatus.QUEUED.value,
+                        RequestStatus.COMPLETED.value,
+                    )
+                ),
+            )
+            .options(selectinload(cls.model.user))
+        )
+        return list((await session.execute(stmt)).scalars().all())
 
     @classmethod
     async def get_closed_by_user(

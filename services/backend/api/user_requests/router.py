@@ -659,6 +659,13 @@ async def update_request_email_message(
         await RequestDAO.update_fields(
             session, request_id, email_subject=email_update.email_subject
         )
+    if (
+        email_update.remind_enabled is not None
+        and request.reminder_sent_at is None
+    ):
+        await RequestDAO.update_fields(
+            session, request_id, remind_enabled=email_update.remind_enabled
+        )
 
     if email_update.email_message is not None and email_update.refresh_params:
         # the text as edited on screen, with the current parameters

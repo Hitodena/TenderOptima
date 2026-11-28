@@ -1,6 +1,7 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Text
+from sqlalchemy import DateTime, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import JSON, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -33,6 +34,15 @@ class Request(IDMixinUUID, TimestampMixin, Base):
     attachment_paths: Mapped[list | None] = mapped_column(JSON)
 
     status: Mapped[str] = mapped_column(nullable=False)  # aka Enum
+
+    # remind suppliers that stay silent once, a few working days after
+    # the mailing (switch on the letter check step)
+    remind_enabled: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default="false"
+    )
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     user: Mapped["User"] = relationship(back_populates="requests")  # type: ignore # noqa: F821
     request_suppliers: Mapped[list["RequestSupplier"]] = relationship(  # noqa: F821 # type: ignore

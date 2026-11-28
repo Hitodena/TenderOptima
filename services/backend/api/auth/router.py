@@ -31,6 +31,7 @@ from backend.utils.login_lockout import (
     record_failed_login,
     reset_login_lockout,
 )
+from backend.utils.reminder import DEFAULT_REMINDER_TEXT
 from backend.utils.request_client_meta import client_ip, client_user_agent
 from backend.utils.security import hash_password, verify_password
 from backend.utils.user_utils import build_business_info
@@ -236,11 +237,18 @@ async def update_user(
             "company_name",
             "contact_email",
             "business_info",
+            "reminder_text",
         ]
     )
     if not has_updates:
         return await user_to_response(session, current_user)
 
+    # the default text is not stored: a later change of the default then
+    # reaches everyone who never edited it
+    reminder_is_default = (
+        request.reminder_text is not None
+        and request.reminder_text.strip() == DEFAULT_REMINDER_TEXT
+    )
     updated_user = await UserDAO.update_contact_info(
         session,
         current_user.id,
@@ -248,6 +256,8 @@ async def update_user(
         company_name=request.company_name,
         contact_email=request.contact_email,
         business_info=request.business_info,
+        reminder_text=None if reminder_is_default else request.reminder_text,
+        reset_reminder_text=reminder_is_default,
     )
     return await user_to_response(session, updated_user)
 

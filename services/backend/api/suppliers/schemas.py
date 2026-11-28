@@ -248,6 +248,21 @@ class RequestSupplierResponse(BaseModel):
         datetime | None,
         Field(description="Timestamp when the request was sent"),
     ]
+    search_snippet: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="What the search found about the company for this "
+            "query (the text under the search result)",
+        ),
+    ] = None
+    reminded_at: Annotated[
+        datetime | None,
+        Field(
+            default=None,
+            description="When the one reminder went to this supplier",
+        ),
+    ] = None
 
 
 class BulkToggleSuppliersRequest(BaseModel):

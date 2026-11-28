@@ -69,6 +69,7 @@ from backend.utils.imap_poll import (
     build_mailbox_imap_id,
     build_poll_mailboxes,
 )
+from backend.utils.reminder import reminder_due, render_reminder
 from backend.utils.short_id import generate_tid
 from backend.utils.subscription_usage import (
     outbound_email_remaining,
@@ -254,11 +255,14 @@ async def _send_thread_letter(
     attachment_paths: list[str] | None,
     *,
     label: str,
+    mark_replied: bool = True,
 ) -> dict:
     """Send ``body`` into the supplier thread of ``rs_id`` from the buyer.
 
     The subject is always the one the supplier already sees in the thread.
-    ``label`` names the letter kind in logs only.
+    ``label`` names the letter kind in logs only. ``mark_replied=False``
+    keeps the thread status as it is (a reminder must not look like an
+    answer).
     """
     db_manager = get_db_manager()
     rs_uuid = uuid.UUID(rs_id)
@@ -352,11 +356,12 @@ async def _send_thread_letter(
             to_email=recipient,
             mailbox_email=smtp_creds.user,
         )
-        await _mark_rs_status(
-            session,
-            rs.id,
-            RequestSupplierStatus.REPLIED,
-        )
+        if mark_replied:
+            await _mark_rs_status(
+                session,
+                rs.id,
+                RequestSupplierStatus.REPLIED,
+            )
 
     return {
         "status": "sent",
@@ -364,6 +369,94 @@ async def _send_thread_letter(
         "message_id": outbound_message_id,
         "subject": subject,
     }
+
+
+@app.task(
+    name="mail.remind_one", bind=True, max_retries=3, default_retry_delay=300
+)
+@async_task
+async def send_reminder(self, rs_id: str, body: str) -> dict:
+    """The one reminder to a silent supplier, in the same thread."""
+    db_manager = get_db_manager()
+    rs_uuid = uuid.UUID(rs_id)
+    async with db_manager.session() as session:
+        rs = await RequestSupplierDAO.get_by_id(session, rs_uuid)
+        if not rs or not reminder_still_needed(rs):
+            return {"status": "skipped", "rs_id": rs_id}
+    result = await _send_thread_letter(
+        self, rs_id, body, None, label="reminder", mark_replied=False
+    )
+    if result.get("status") == "sent":
+        async with db_manager.session() as session:
+            await RequestSupplierDAO.update_fields(
+                session, rs_uuid, reminded_at=datetime.now(UTC)
+            )
+    result.pop("subject", None)
+    return result
+
+
+def reminder_still_needed(rs) -> bool:
+    """A supplier that got the letter and has not written back."""
+    return (
+        rs.sent_status == RequestSupplierStatus.SENT.value
+        and rs.reminded_at is None
+        and rs.sent_at is not None
+    )
+
+
+@app.task(name="mail.remind_scan")
+@async_task
+async def queue_due_reminders() -> dict:
+    """Queue the reminder for every request whose delay has passed.
+
+    A request is reminded once: ``reminder_sent_at`` is set before the
+    letters are queued, so a crash never sends a second round.
+    """
+    db_manager = get_db_manager()
+    now = datetime.now(UTC)
+    queued = 0
+    async with db_manager.session() as session:
+        requests = await RequestDAO.get_waiting_for_reminder(session)
+    for request in requests:
+        async with db_manager.session() as session:
+            suppliers = await RequestSupplierDAO.get_by_request(
+                session, request.id
+            )
+            sent_times = [rs.sent_at for rs in suppliers if rs.sent_at]
+            if not sent_times:
+                continue
+            first_sent_at = min(sent_times)
+            if not reminder_due(first_sent_at, now):
+                continue
+            silent = [rs for rs in suppliers if reminder_still_needed(rs)]
+            emails = [
+                (rs.sent_to_email or rs.supplier.main_email or "")
+                .lower()
+                .strip()
+                for rs in silent
+            ]
+            preferences = await SupplierEmailPreferenceDAO.statuses_for_emails(
+                session, emails
+            )
+            silent = [
+                rs
+                for rs, address in zip(silent, emails, strict=True)
+                if preferences.get(address)
+                != SupplierEmailPreferenceStatus.UNSUBSCRIBED.value
+            ]
+            await RequestDAO.update_fields(
+                session, request.id, reminder_sent_at=now
+            )
+        body = render_reminder(request.user.reminder_text, first_sent_at)
+        for rs in silent:
+            send_reminder.delay(str(rs.id), body)  # type: ignore
+            queued += 1
+        logger.info(
+            "Reminders queued",
+            request_id=str(request.id),
+            suppliers=len(silent),
+        )
+    return {"queued": queued}
 
 
 @app.task(name="mail.reply", bind=True, max_retries=3, default_retry_delay=60)

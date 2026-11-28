@@ -109,6 +109,20 @@ class RequestResponse(BaseModel):
             description="Sample request of the onboarding tour",
         ),
     ] = False
+    remind_enabled: Annotated[
+        bool,
+        Field(
+            default=False,
+            description="Remind silent suppliers once after the mailing",
+        ),
+    ] = False
+    reminder_sent_at: Annotated[
+        datetime | None,
+        Field(
+            default=None,
+            description="When the reminders to silent suppliers went out",
+        ),
+    ] = None
     delivery_region: Annotated[
         str | None,
         Field(description="Requested delivery region", examples=["Minsk"]),
@@ -365,6 +379,8 @@ class RequestEmailUpdate(BaseModel):
     # with email_message: update its parameter list and description from
     # the request instead of saving the text as it is
     refresh_params: bool = False
+    # the "remind if they do not answer" switch on the letter check step
+    remind_enabled: bool | None = None
 
 
 class RequestCloseResponse(BaseModel):

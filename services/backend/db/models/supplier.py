@@ -67,6 +67,15 @@ class RequestSupplier(IDMixinUUID, TimestampMixin, Base):
 
     smtp_message_id: Mapped[str | None] = mapped_column()
 
+    # what the search found about the company for this query: the text
+    # under the search result (shown under the domain while picking)
+    search_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # the one reminder to a silent supplier went out (see mail.remind)
+    reminded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     request: Mapped["Request"] = relationship(  # noqa: F821 # type: ignore
         back_populates="request_suppliers",
     )
