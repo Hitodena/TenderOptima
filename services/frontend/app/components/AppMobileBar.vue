@@ -17,6 +17,8 @@
 				<p class="truncate text-[17px] leading-tight font-semibold text-highlighted">{{ title }}</p>
 				<p v-if="subtitle" class="truncate text-xs text-muted">{{ subtitle }}</p>
 			</div>
+			<!-- actions that stand before the magnifier -->
+			<slot name="lead-actions" />
 			<UButton
 				v-if="searchable"
 				color="neutral"

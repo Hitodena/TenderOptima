@@ -7,18 +7,45 @@
 				searchable
 				search-placeholder="Поиск по запросам"
 			>
-				<template #actions>
+				<template #lead-actions>
 					<UButton
-						to="/requests"
 						color="neutral"
-						variant="ghost"
-						size="lg"
-						icon="i-lucide-plus"
-						class="shrink-0"
-						aria-label="Новый поиск"
-					/>
+						variant="outline"
+						size="md"
+						class="shrink-0 rounded-full"
+						@click="compareOpen = true"
+					>
+						Сравнить
+					</UButton>
 				</template>
 			</AppMobileBar>
+
+			<!-- «Сравнить»: pick a request with replies, open its offers side by side -->
+			<UDrawer v-model:open="compareOpen" title="Сравнить предложения" :ui="{ content: 'md:hidden' }">
+				<template #body>
+					<p class="-mt-2 mb-2 text-sm text-muted">Выберите запрос</p>
+					<ul class="-mx-4 divide-y divide-default/70">
+						<li v-for="req in compareCandidates" :key="req.id">
+							<NuxtLink
+								:to="`/requests/${req.id}/responses?tab=comparison`"
+								class="flex min-h-14 items-center gap-3 px-4"
+								@click="compareOpen = false"
+							>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate font-medium">{{ req.query }}</span>
+									<span class="block text-xs text-muted">
+										ответили {{ req.supplier_messages_incoming_suppliers ?? 0 }}
+									</span>
+								</span>
+								<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" />
+							</NuxtLink>
+						</li>
+						<li v-if="!compareCandidates.length" class="px-4 py-6 text-sm text-muted">
+							Сравнение появится, когда поставщики ответят хотя бы на один запрос.
+						</li>
+					</ul>
+				</template>
+			</UDrawer>
 
 			<div class="mb-4 hidden flex-row items-center justify-between gap-3 sm:mb-6 md:flex">
 				<div>
@@ -321,6 +348,11 @@ const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 
 const items = ref<RequestResponse[]>([])
+const compareOpen = ref(false)
+// requests with at least one supplier answer can be compared
+const compareCandidates = computed(() =>
+	items.value.filter((r) => !r.is_demo && (r.supplier_messages_incoming_suppliers ?? 0) > 0),
+)
 const loadingHistory = ref(true)
 const loadingMore = ref(false)
 const page = ref(1)

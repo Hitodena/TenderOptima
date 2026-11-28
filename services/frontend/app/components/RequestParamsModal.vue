@@ -1,17 +1,21 @@
 <template>
-    <UModal v-model:open="isOpen" :ui="EMAIL_LETTER_MODAL_UI">
+    <UModal
+        v-model:open="isOpen"
+        :fullscreen="isPhone"
+        :ui="isPhone ? { header: EMAIL_LETTER_MODAL_UI.header } : EMAIL_LETTER_MODAL_UI"
+    >
         <template #header>
             <div class="min-w-0">
                 <p class="text-lg font-semibold text-highlighted">
                     {{ step === 'params'
                         ? 'Параметры письма поставщикам'
-                        : 'Редактирование письма'
+                        : 'Проверьте письмо'
                     }}
                 </p>
                 <p class="text-sm text-muted mt-0.5">
                     {{ step === 'params'
                         ? 'Заполните описание и укажите дополнительные параметры'
-                        : 'Проверьте и отредактируйте письмо перед отправкой'
+                        : 'Так его получит каждый поставщик'
                     }}
                 </p>
             </div>
@@ -282,32 +286,39 @@
                     :description="emailQuotaConfirmHint"
                 />
 
-                <div class="flex items-center gap-2 text-sm text-muted">
-                    Письмо сформировано на основе ваших параметров. Вы можете
-                    отредактировать текст перед отправкой.
-                </div>
-
-                <div>
-                    <p class="text-sm font-semibold mb-1">Тема письма</p>
-                    <p class="text-xs text-muted mb-3">Будет использована как тема email. Изменения сохранятся.</p>
-                    <UInput v-model="form.emailSubject" class="w-full font-medium" size="lg" maxlength="255" />
-                </div>
-
-                <div>
-                    <p class="text-sm font-semibold mb-1">Тело письма</p>
+                <!-- the letter the way the supplier gets it; edited in place -->
+                <div class="overflow-hidden rounded-xl border border-default bg-default">
+                    <div class="space-y-0.5 border-b border-default px-4 py-3 text-sm">
+                        <p v-if="senderName">
+                            <span class="text-muted">{{ t('requests.letterFrom') }}:</span>
+                            {{ senderName }}
+                        </p>
+                        <p v-if="props.supplierCount">
+                            <span class="text-muted">{{ t('requests.letterTo') }}:</span>
+                            {{ firstRecipientLabel }}
+                        </p>
+                        <input
+                            id="letter-subject"
+                            v-model="form.emailSubject"
+                            maxlength="255"
+                            aria-label="Тема письма"
+                            class="mt-1 w-full bg-transparent text-[15px] font-semibold text-highlighted outline-none focus:underline decoration-primary/40 underline-offset-4"
+                        >
+                        <p class="text-xs text-muted">{{ t('requests.letterTidHint') }}</p>
+                    </div>
                     <UTextarea
+                        id="letter-body"
                         v-model="form.emailMessage"
-                        :rows="20"
-                        class="w-full font-mono text-sm"
+                        autoresize
+                        :rows="14"
+                        :maxrows="0"
+                        variant="none"
+                        aria-label="Текст письма"
+                        class="w-full"
+                        :ui="{ base: 'px-4 py-3 text-sm leading-relaxed' }"
                         placeholder="Текст письма загружается..."
                     />
-                </div>
-
-                <div v-if="uploadedAttachments.length > 0">
-                    <p class="text-sm font-semibold mb-2">
-                        Вложения ({{ uploadedAttachments.length }}/2)
-                    </p>
-                    <div class="space-y-2">
+                    <div v-if="uploadedAttachments.length > 0" class="space-y-2 px-4 pb-3">
                         <div
                             v-for="(att, idx) in uploadedAttachments"
                             :key="idx"
@@ -320,6 +331,35 @@
                             }}</span>
                         </div>
                     </div>
+                </div>
+                <p class="-mt-2 text-xs text-muted">{{ t('requests.letterEditHint') }}</p>
+
+                <!-- one reminder to suppliers that stay silent -->
+                <div class="space-y-2">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold">{{ t('requests.remindTitle') }}</p>
+                            <p class="text-xs text-muted">{{ t('requests.remindHint') }}</p>
+                        </div>
+                        <USwitch
+                            v-model="remindEnabled"
+                            size="lg"
+                            :aria-label="t('requests.remindTitle')"
+                        />
+                    </div>
+                    <template v-if="remindEnabled">
+                        <UTextarea
+                            id="reminder-text"
+                            v-model="reminderText"
+                            autoresize
+                            :rows="3"
+                            :maxlength="2000"
+                            aria-label="Текст напоминания"
+                            class="w-full"
+                            :ui="{ base: 'text-sm leading-relaxed' }"
+                        />
+                        <p class="text-xs text-muted">{{ t('requests.remindTextHint') }}</p>
+                    </template>
                 </div>
 
                 <UAlert
@@ -377,6 +417,7 @@ import {
 import { getApiErrorDetail } from "#shared/utils/apiError"
 import { pluralizeSuppliersDative } from "#shared/utils/textFormat"
 import { emailQuotaBlockMessage, emailQuotaRemaining, effectiveEmailLimit } from "#shared/utils/subscriptionAccess"
+import { useMediaQuery } from "@vueuse/core"
 import { t } from "~/constants/translations"
 
 const props = defineProps<{
@@ -390,6 +431,8 @@ const emit = defineEmits<{ launched: [] }>()
 
 const { patch, post, get } = useApi()
 const toast = useToast()
+// phones: the wizard takes the whole screen instead of a window
+const isPhone = useMediaQuery("(max-width: 767px)")
 
 type Step = "params" | "confirm"
 const step = ref<Step>("params")
@@ -649,14 +692,41 @@ function loadFromRequest() {
     form.emailSubject = r.email_subject || defaultSubject
 }
 
+// letter check step: who the letter is from and the reminder to silent ones
+const senderName = ref("")
+const remindEnabled = ref(true)
+const reminderText = ref("")
+const originalReminderText = ref("")
+
+const firstRecipientLabel = computed(() => {
+    const n = props.supplierCount ?? 0
+    const who = `${n} ${pluralizeSuppliersDative(n)}`
+    return n > 1 ? `${who} — ${t("requests.letterToEach")}` : who
+})
+
 async function loadBusinessInfo() {
     try {
         const user = await get<UserResponse>("/auth/me")
         const val = user.business_info ?? ""
         form.businessInfo = val
         originalBusinessInfo.value = val
+        senderName.value = user.company_name || user.full_name || ""
+        reminderText.value = user.reminder_text ?? ""
+        originalReminderText.value = reminderText.value
     } catch {
         // business info is optional for the modal
+    }
+}
+
+/** Save the buyer's reminder text once it was changed; one for all requests. */
+async function saveReminderText() {
+    const text = reminderText.value.trim()
+    if (!remindEnabled.value || !text || text === originalReminderText.value.trim()) return
+    try {
+        await patch("/auth/me", { reminder_text: text } satisfies UserUpdate)
+        originalReminderText.value = text
+    } catch {
+        toast.add({ title: t("requests.remindTextSaveError"), color: "warning" })
     }
 }
 
@@ -877,9 +947,14 @@ async function handleLaunch() {
         const emailPayload: {
             email_subject: string | null
             email_message?: string
-        } = { email_subject: form.emailSubject || null }
+            remind_enabled: boolean
+        } = {
+            email_subject: form.emailSubject || null,
+            remind_enabled: remindEnabled.value,
+        }
         if (form.emailMessage) emailPayload.email_message = form.emailMessage
         await patch(`/requests/${props.request.id}/email_message`, emailPayload)
+        await saveReminderText()
 
         await post(`/requests/${props.request.id}/launch`)
 

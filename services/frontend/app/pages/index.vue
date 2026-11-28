@@ -392,6 +392,11 @@ onMounted(async () => {
 	if (!import.meta.client) return
 
 	if (auth.isAuthenticated.value) {
+		// phones open on the requests list (the "Запросы" tab)
+		if (window.matchMedia('(max-width: 767px)').matches) {
+			await navigateTo('/requests/history', { replace: true })
+			return
+		}
 		try {
 			user.value = await get<UserResponse>('/auth/me')
 		} catch {

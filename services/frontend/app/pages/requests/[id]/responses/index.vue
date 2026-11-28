@@ -780,6 +780,16 @@ size="sm" variant="outline" leading-icon="i-lucide-download"
 							v-if="isMobile"
 							class="shrink-0 min-w-0 space-y-2 border-t border-default px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
 						>
+							<!-- the key step after reading a reply: all offers side by side -->
+							<UButton
+								v-if="threadFilterCounts.replied > 0"
+								block
+								size="lg"
+								leading-icon="i-lucide-scale"
+								@click="mainTab = 'comparison'"
+							>
+								{{ t('inbox.compareOffers') }} · {{ threadFilterCounts.replied }}
+							</UButton>
 							<UButton
 								v-if="mismatchChip === 'request'"
 								data-tour="request-missing"
@@ -1361,7 +1371,10 @@ function openSaveToBookmarkModal(supplier: Supplier) {
 }
 
 const showParamsPanel = ref(true)
-const mainTab = ref<'thread' | 'comparison'>('thread')
+// ?tab=comparison opens the offers side by side right away («Сравнить» on the list)
+const mainTab = ref<'thread' | 'comparison'>(
+	useRoute().query.tab === 'comparison' ? 'comparison' : 'thread',
+)
 const mainTabs = [
 	{ value: 'thread', label: t('inbox.threadTab') },
 	{ value: 'comparison', label: t('inbox.comparisonTab') },

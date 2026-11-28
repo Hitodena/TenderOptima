@@ -129,6 +129,8 @@ export interface UserResponse {
 	phone?: string | null;
 	contact_email?: string | null;
 	business_info?: string | null;
+	/** reminder to silent suppliers, one for all requests; {дата} = first letter day */
+	reminder_text?: string;
 	agree_terms: boolean;
 	consent_revoked_at: string | null;
 	deleted_at: string | null;
@@ -673,6 +675,8 @@ export interface UserUpdate {
 	company_name?: string | null;
 	contact_email?: string | null;
 	business_info?: string | null;
+	/** own text of the reminder to silent suppliers */
+	reminder_text?: string | null;
 }
 
 export interface RequestCreate {
@@ -708,6 +712,9 @@ export interface RequestResponse {
 	status: RequestStatus;
 	/** sample request of the onboarding tour: nothing is sent */
 	is_demo?: boolean;
+	/** remind silent suppliers once after the mailing */
+	remind_enabled?: boolean;
+	reminder_sent_at?: string | null;
 	delivery_region: string;
 	description: string;
 	created_at: string;
@@ -737,6 +744,9 @@ export interface RequestSupplierResponse {
 	sent_status: RequestSupplierStatus;
 	is_enabled: boolean;
 	sent_at: string | null;
+	/** what the search found about the company for this query */
+	search_snippet?: string | null;
+	reminded_at?: string | null;
 }
 
 export interface SearchResult {

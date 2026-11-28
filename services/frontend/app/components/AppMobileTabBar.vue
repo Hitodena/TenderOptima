@@ -177,17 +177,18 @@ const moreActive = computed(() =>
 	['/tz-analysis', '/tz-creation', '/profile', '/subscription', '/admin'].some(p => route.path.startsWith(p)),
 )
 
+// Новый · Запросы · База · Ещё — the requests list is the home screen
 const tabs = computed(() => [
-	{ key: 'home', label: 'Главная', icon: 'i-lucide-house', to: '/', active: route.path === '/', badge: 0 },
-	{ key: 'search', label: 'Поиск', icon: 'i-lucide-search', to: '/requests', active: route.path === '/requests', badge: 0 },
+	{ key: 'new', label: 'Новый', icon: 'i-lucide-square-plus', to: '/requests', active: route.path === '/requests', badge: 0 },
 	{
 		key: 'requests',
 		label: 'Запросы',
 		icon: 'i-lucide-inbox',
 		to: '/requests/history',
-		active: route.path.startsWith('/requests/') ,
+		active: route.path === '/' || route.path.startsWith('/requests/'),
 		badge: unread.value,
 	},
+	{ key: 'base', label: 'База', icon: 'i-lucide-star', to: '/suppliers', active: route.path.startsWith('/suppliers'), badge: 0 },
 ])
 
 // new supplier letters across the active requests (first page is enough

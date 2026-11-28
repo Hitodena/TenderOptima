@@ -89,6 +89,8 @@ import { getApiErrorDetail } from '#shared/utils/apiError'
 import { t } from '~/constants/translations'
 
 const isOpen = defineModel<boolean>('open', { default: false })
+// opened from a base: that base is chosen already
+const props = defineProps<{ listId?: string | null }>()
 
 const { get, post } = useApi()
 const toast = useToast()
@@ -181,7 +183,7 @@ watch(isOpen, (open) => {
 	error.value = ''
 	form.query = ''
 	form.delivery_region = t('requests.defaultDeliveryRegion')
-	form.bookmark_list_id = ''
+	form.bookmark_list_id = props.listId ?? ''
 	void fetchLists()
 })
 </script>
