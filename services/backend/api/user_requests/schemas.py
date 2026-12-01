@@ -6,6 +6,20 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.enums import RequestHistoryGroup, RequestStatus
 
+REPLY_PREVIEW_LENGTH = 140
+
+
+def reply_preview(body: str | None) -> str | None:
+    """First words of a supplier letter on one line, greeting included."""
+    if not body:
+        return None
+    text = " ".join(body.split())
+    if not text:
+        return None
+    if len(text) > REPLY_PREVIEW_LENGTH:
+        text = text[:REPLY_PREVIEW_LENGTH].rsplit(" ", 1)[0] + "…"
+    return text
+
 
 class RequestCreate(BaseModel):
     """Minimal payload for creating a new supplier search request."""
@@ -217,6 +231,26 @@ class RequestResponse(BaseModel):
             ),
         ),
     ] = False
+    last_reply_from: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="Address of the newest supplier letter",
+        ),
+    ] = None
+    last_reply_at: Annotated[
+        datetime | None,
+        Field(
+            default=None, description="When the newest supplier letter came"
+        ),
+    ] = None
+    last_reply_preview: Annotated[
+        str | None,
+        Field(
+            default=None,
+            description="First words of the newest supplier letter",
+        ),
+    ] = None
 
     @classmethod
     def from_model(
@@ -229,11 +263,17 @@ class RequestResponse(BaseModel):
         supplier_messages_incoming_suppliers: int = 0,
         supplier_messages_sent: int = 0,
         is_first_request: bool = False,
+        last_reply: object | None = None,
     ) -> "RequestResponse":
         """Build response from ORM row plus optional message aggregates."""
         base = cls.model_validate(request)
         return base.model_copy(
             update={
+                "last_reply_from": getattr(last_reply, "from_email", None),
+                "last_reply_at": getattr(last_reply, "received_at", None),
+                "last_reply_preview": reply_preview(
+                    getattr(last_reply, "raw_body", None)
+                ),
                 "supplier_messages_total": supplier_messages_total,
                 "supplier_messages_incoming": supplier_messages_incoming,
                 "supplier_messages_unread": supplier_messages_unread,
@@ -367,6 +407,19 @@ class RequestUpdate(BaseModel):
             description="List of attachments to include in the email",
         ),
     ]
+
+
+class ReminderStateResponse(BaseModel):
+    """The one reminder to silent suppliers of a request."""
+
+    silent: Annotated[
+        int,
+        Field(description="Suppliers that got the letter and stay silent"),
+    ]
+    remind_enabled: bool
+    reminder_sent_at: datetime | None = None
+    # when the automatic reminder goes, if it is switched on
+    due_at: datetime | None = None
 
 
 class RequestEmailUpdate(BaseModel):

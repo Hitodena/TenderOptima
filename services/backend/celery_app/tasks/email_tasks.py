@@ -419,44 +419,67 @@ async def queue_due_reminders() -> dict:
         requests = await RequestDAO.get_waiting_for_reminder(session)
     for request in requests:
         async with db_manager.session() as session:
-            suppliers = await RequestSupplierDAO.get_by_request(
-                session, request.id
+            queued += await queue_reminders_for_request(
+                session, request, now=now, require_delay=True
             )
-            sent_times = [rs.sent_at for rs in suppliers if rs.sent_at]
-            if not sent_times:
-                continue
-            first_sent_at = min(sent_times)
-            if not reminder_due(first_sent_at, now):
-                continue
-            silent = [rs for rs in suppliers if reminder_still_needed(rs)]
-            emails = [
-                (rs.sent_to_email or rs.supplier.main_email or "")
-                .lower()
-                .strip()
-                for rs in silent
-            ]
-            preferences = await SupplierEmailPreferenceDAO.statuses_for_emails(
-                session, emails
-            )
-            silent = [
-                rs
-                for rs, address in zip(silent, emails, strict=True)
-                if preferences.get(address)
-                != SupplierEmailPreferenceStatus.UNSUBSCRIBED.value
-            ]
-            await RequestDAO.update_fields(
-                session, request.id, reminder_sent_at=now
-            )
-        body = render_reminder(request.user.reminder_text, first_sent_at)
-        for rs in silent:
-            send_reminder.delay(str(rs.id), body)  # type: ignore
-            queued += 1
-        logger.info(
-            "Reminders queued",
-            request_id=str(request.id),
-            suppliers=len(silent),
-        )
     return {"queued": queued}
+
+
+async def silent_suppliers(session: AsyncSession, request_id: uuid.UUID):
+    """Suppliers that got the letter, never wrote back and did not opt out.
+
+    Returns them with the time the first letter of the request went out
+    (None when nothing went out yet).
+    """
+    suppliers = await RequestSupplierDAO.get_by_request(session, request_id)
+    sent_times = [rs.sent_at for rs in suppliers if rs.sent_at]
+    if not sent_times:
+        return [], None
+    silent = [rs for rs in suppliers if reminder_still_needed(rs)]
+    emails = [
+        (rs.sent_to_email or rs.supplier.main_email or "").lower().strip()
+        for rs in silent
+    ]
+    preferences = await SupplierEmailPreferenceDAO.statuses_for_emails(
+        session, emails
+    )
+    silent = [
+        rs
+        for rs, address in zip(silent, emails, strict=True)
+        if preferences.get(address)
+        != SupplierEmailPreferenceStatus.UNSUBSCRIBED.value
+    ]
+    return silent, min(sent_times)
+
+
+async def queue_reminders_for_request(
+    session: AsyncSession,
+    request,
+    *,
+    now: datetime,
+    require_delay: bool,
+) -> int:
+    """Queue the one reminder of ``request``; returns how many letters.
+
+    ``require_delay=False`` is the buyer's «Напомнить» button: the letters
+    go now. Either way the request is marked first, so there is one round.
+    """
+    silent, first_sent_at = await silent_suppliers(session, request.id)
+    if first_sent_at is None:
+        return 0
+    if require_delay and not reminder_due(first_sent_at, now):
+        return 0
+    await RequestDAO.update_fields(session, request.id, reminder_sent_at=now)
+    body = render_reminder(request.user.reminder_text, first_sent_at)
+    for rs in silent:
+        send_reminder.delay(str(rs.id), body)  # type: ignore
+    logger.info(
+        "Reminders queued",
+        request_id=str(request.id),
+        suppliers=len(silent),
+        manual=not require_delay,
+    )
+    return len(silent)
 
 
 @app.task(name="mail.reply", bind=True, max_retries=3, default_retry_delay=60)

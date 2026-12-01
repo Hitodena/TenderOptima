@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 
 from loguru import logger
 from sqlalchemy import case, cast, func, or_, select
@@ -17,6 +18,8 @@ from backend.db.models import (
 from backend.enums import EmailMessageDirection
 from backend.schemas.thread import ThreadSummaryRow, is_thread_unread
 from backend.utils.email_content import NOT_DIALOGUE_KINDS
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
 class EmailMessageDAO(BaseDAO[EmailMessage]):
@@ -688,6 +691,33 @@ class EmailMessageDAO(BaseDAO[EmailMessage]):
         request_ids: list[uuid.UUID],
     ) -> list[EmailMessage]:
         """Latest incoming message per request-supplier for the given requests."""
+        return await cls._latest_incoming(session, request_ids)
+
+    @classmethod
+    async def get_last_replies_for_requests(
+        cls,
+        session: AsyncSession,
+        request_ids: list[uuid.UUID],
+    ) -> dict[uuid.UUID, EmailMessage]:
+        """The newest supplier letter of each request (for the list row)."""
+        latest: dict[uuid.UUID, EmailMessage] = {}
+        for message in await cls._latest_incoming(session, request_ids):
+            rs = message.request_supplier
+            if rs is None:
+                continue
+            current = latest.get(rs.request_id)
+            if current is None or (message.received_at or _EPOCH) > (
+                current.received_at or _EPOCH
+            ):
+                latest[rs.request_id] = message
+        return latest
+
+    @classmethod
+    async def _latest_incoming(
+        cls,
+        session: AsyncSession,
+        request_ids: list[uuid.UUID],
+    ) -> list[EmailMessage]:
         stmt = (
             select(cls.model)
             .join(
