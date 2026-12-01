@@ -560,7 +560,11 @@ async function saveMailSettings() {
 		setTimeout(() => { mailSuccess.value = false }, 3000)
 	}
 	catch (e: unknown) {
-		mailError.value = getApiErrorDetail(e) ?? t('profile.mailSaveError')
+		const detail = getApiErrorDetail(e)
+		// the server's check text is technical English: say what to do instead
+		mailError.value = !detail || /verification failed|SMTP|IMAP/i.test(detail)
+			? t('welcome.mailFailed')
+			: detail
 	}
 	finally { savingMail.value = false }
 }

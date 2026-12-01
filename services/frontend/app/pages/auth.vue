@@ -389,7 +389,8 @@ async function handleRegister() {
 		}
 		const data = await post<TokenResponse>('/auth/register', payload)
 		auth.setToken(data.access_token)
-		await navigateTo('/')
+		// a new account first chooses where letters come from
+		await navigateTo('/welcome')
 	} catch (e: unknown) {
 		registerError.value = getApiErrorDetail(e) ?? t('auth.registerError')
 	} finally {

@@ -729,6 +729,7 @@ async def get_request_reminder(
         remind_enabled=request.remind_enabled,
         reminder_sent_at=request.reminder_sent_at,
         due_at=due_at if request.remind_enabled else None,
+        first_sent_at=first_sent_at,
     )
 
 
@@ -754,7 +755,7 @@ async def remind_silent_suppliers(
             status_code=status.HTTP_409_CONFLICT,
             detail="Напоминание по этому запросу уже отправлено",
         )
-    silent, _ = await silent_suppliers(session, request.id)
+    silent, first_sent_at = await silent_suppliers(session, request.id)
     if not silent:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -774,6 +775,7 @@ async def remind_silent_suppliers(
         remind_enabled=request.remind_enabled,
         reminder_sent_at=datetime.now(UTC),
         due_at=None,
+        first_sent_at=first_sent_at,
     )
 
 

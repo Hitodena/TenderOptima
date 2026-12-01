@@ -420,6 +420,8 @@ class ReminderStateResponse(BaseModel):
     reminder_sent_at: datetime | None = None
     # when the automatic reminder goes, if it is switched on
     due_at: datetime | None = None
+    # the first letter of the request: the {дата} of the reminder text
+    first_sent_at: datetime | None = None
 
 
 class RequestEmailUpdate(BaseModel):

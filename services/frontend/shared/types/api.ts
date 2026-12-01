@@ -728,6 +728,21 @@ export interface RequestResponse {
 	supplier_messages_incoming_suppliers?: number;
 	supplier_messages_sent?: number;
 	is_first_request?: boolean;
+	/** newest supplier letter: address, time, first words */
+	last_reply_from?: string | null;
+	last_reply_at?: string | null;
+	last_reply_preview?: string | null;
+}
+
+export interface ReminderStateResponse {
+	/** suppliers that got the letter and stay silent */
+	silent: number;
+	remind_enabled: boolean;
+	reminder_sent_at: string | null;
+	/** when the automatic reminder goes, if it is on */
+	due_at: string | null;
+	/** the first letter of the request: {дата} in the reminder text */
+	first_sent_at?: string | null;
 }
 
 export interface RequestHistoryPageResponse {

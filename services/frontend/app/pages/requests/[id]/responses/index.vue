@@ -187,6 +187,43 @@
 				</div>
 
 				<div class="flex-1 overflow-y-auto">
+					<!-- what needs attention: letters that did not reach, silent suppliers -->
+					<div
+						v-if="!loadingThreads && (showProblemsHint || reminderState?.silent)"
+						class="space-y-2 border-b border-default/50 px-3 py-2"
+					>
+						<button
+							v-if="showProblemsHint"
+							type="button"
+							class="flex w-full items-center gap-2 rounded-xl bg-error/10 px-3 py-2 text-left text-[13px] text-error"
+							@click="threadFilter = 'problems'"
+						>
+							<UIcon name="i-lucide-circle-alert" class="size-4 shrink-0" />
+							<span class="min-w-0 flex-1">
+								<span class="font-semibold">{{ t('inbox.problemsTitle') }} · {{ threadFilterCounts.problems }}</span>
+								<span class="block text-error/80">{{ t('inbox.problemsHint') }}</span>
+							</span>
+							<UIcon name="i-lucide-chevron-right" class="size-4 shrink-0" />
+						</button>
+						<div
+							v-if="reminderState?.silent && !isDemo"
+							class="flex items-center gap-2 rounded-xl bg-elevated/60 px-3 py-2 text-[13px]"
+						>
+							<UIcon name="i-lucide-clock" class="size-4 shrink-0 text-muted" />
+							<span class="min-w-0 flex-1 text-muted">
+								<span class="font-semibold text-default">{{ t('inbox.waitingTitle').replace('{n}', String(reminderState.silent)) }}</span>
+								<span class="block">{{ reminderStateLabel }}</span>
+							</span>
+							<UButton
+								v-if="!reminderState.reminder_sent_at"
+								size="sm"
+								color="neutral"
+								variant="outline"
+								class="shrink-0 rounded-full"
+								@click="remindConfirmOpen = true"
+							>{{ t('inbox.remindNow') }}</UButton>
+						</div>
+					</div>
 					<div v-if="loadingThreads" class="space-y-2 p-3">
 						<USkeleton v-for="i in 5" :key="i" class="h-16 w-full rounded-xl" />
 					</div>
@@ -1224,6 +1261,21 @@ v-if="modalSupplier" v-model:open="improveModalOpen" :request-id="id"
 v-if="letterModalSupplier" v-model:open="letterModalOpen" :request-id="id"
 			:supplier="letterModalSupplier" :initial-body="letterModalBody" :subscription="subscription"
 			:demo="isDemo" @sent="onLetterSent" />
+		<UModal v-model:open="remindConfirmOpen" :title="t('inbox.remindConfirmTitle')" :ui="{ content: 'max-w-md' }">
+			<template #body>
+				<p class="mb-3 text-sm text-muted">{{ reminderConfirmBody }}</p>
+				<div class="whitespace-pre-line rounded-xl bg-elevated/60 p-3 text-sm leading-relaxed">{{ reminderPreview }}</div>
+				<p class="mt-2 text-xs text-muted">{{ t('inbox.remindConfirmHint') }}</p>
+			</template>
+			<template #footer>
+				<div class="flex w-full justify-end gap-2">
+					<UButton color="neutral" variant="ghost" @click="remindConfirmOpen = false">Отмена</UButton>
+					<UButton :loading="reminding" leading-icon="i-lucide-send" @click="remindNow">
+						{{ t('inbox.remindNow') }} · {{ reminderState?.silent ?? 0 }}
+					</UButton>
+				</div>
+			</template>
+		</UModal>
 		<WinnerNotificationModal
 			v-if="winnerModalSupplier"
 			v-model:open="winnerModalOpen"
@@ -1269,6 +1321,7 @@ import type {
 	Attachment,
 	ComparisonResponse,
 	ComparisonSupplier,
+	ReminderStateResponse,
 	EmailAnalysisResponse,
 	Message,
 	RefreshAllResponse,
@@ -1289,7 +1342,7 @@ import {
 	supplierHasMismatches,
 } from '#shared/utils/mismatchLetter'
 import { getApiErrorDetail } from '#shared/utils/apiError'
-import { pluralizeLetters, pluralizeRu, pluralizeSuppliersGenitive } from '#shared/utils/textFormat'
+import { pluralizeLetters, pluralizeRu, pluralizeSuppliersDative, pluralizeSuppliersGenitive } from '#shared/utils/textFormat'
 import {
 	canSendMail,
 	mailingBlockMessage,
@@ -1544,10 +1597,69 @@ async function fetchRequestParams() {
 
 onMounted(async () => {
 	void fetchRequestParams()
+	void fetchReminderState()
 	await fetchThreads()
 	selectDefaultThread()
 	resumeThreadPoll()
 })
+
+// --- the one reminder to silent suppliers («Напомнить» now or the automatic one)
+const reminderState = ref<ReminderStateResponse | null>(null)
+const remindConfirmOpen = ref(false)
+const reminding = ref(false)
+const { user: currentUser, ensureLoaded: ensureCurrentUser } = useCurrentUser()
+
+async function fetchReminderState() {
+	try {
+		reminderState.value = await get<ReminderStateResponse>(`/requests/${id}/reminder`)
+	} catch {
+		reminderState.value = null
+	}
+}
+
+const reminderStateLabel = computed(() => {
+	const s = reminderState.value
+	if (!s) return ''
+	if (s.reminder_sent_at) return t('inbox.remindSent').replace('{date}', formatShortDay(s.reminder_sent_at))
+	if (s.due_at) return t('inbox.remindDue').replace('{date}', formatShortDay(s.due_at))
+	return t('inbox.remindOff')
+})
+
+function formatShortDay(iso: string): string {
+	return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+}
+
+/** The letter as the silent ones get it: the buyer's text, date filled in. */
+const reminderPreview = computed(() => {
+	const first = reminderState.value?.first_sent_at
+	const date = first ? formatShortDay(first) : t('inbox.remindFirstLetterDate')
+	return (currentUser.value?.reminder_text ?? '').replaceAll('{дата}', date)
+})
+const reminderConfirmBody = computed(() => {
+	const n = reminderState.value?.silent ?? 0
+	return t('inbox.remindConfirmBody').replace('{n}', `${n} ${pluralizeSuppliersDative(n)}`)
+})
+
+watch(remindConfirmOpen, (open) => { if (open) void ensureCurrentUser() })
+
+async function remindNow() {
+	reminding.value = true
+	try {
+		reminderState.value = await post<ReminderStateResponse>(`/requests/${id}/remind`)
+		remindConfirmOpen.value = false
+		toast.add({
+			title: t('inbox.remindDone').replace('{n}', String(reminderState.value.silent)),
+			color: 'success',
+			icon: 'i-lucide-mail-check',
+		})
+	} catch (e: unknown) {
+		toast.add({ title: getApiErrorDetail(e) ?? t('inbox.remindError'), color: 'error' })
+	} finally {
+		reminding.value = false
+	}
+}
+
+const showProblemsHint = computed(() => threadFilterCounts.value.problems > 0 && threadFilter.value !== 'problems')
 
 onUnmounted(() => {
 	pauseThreadPoll()
