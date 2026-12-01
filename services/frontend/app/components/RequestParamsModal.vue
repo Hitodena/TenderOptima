@@ -297,13 +297,20 @@
                             <span class="text-muted">{{ t('requests.letterTo') }}:</span>
                             {{ firstRecipientLabel }}
                         </p>
-                        <input
+                        <!-- long subjects wrap instead of being cut on phones -->
+                        <UTextarea
                             id="letter-subject"
                             v-model="form.emailSubject"
-                            maxlength="255"
+                            autoresize
+                            :rows="1"
+                            :maxrows="0"
+                            :maxlength="255"
+                            variant="none"
                             aria-label="Тема письма"
-                            class="mt-1 w-full bg-transparent text-[15px] font-semibold text-highlighted outline-none focus:underline decoration-primary/40 underline-offset-4"
-                        >
+                            class="mt-1 w-full"
+                            :ui="{ base: 'p-0 text-[15px] font-semibold text-highlighted resize-none' }"
+                            @keydown.enter.prevent
+                        />
                         <p class="text-xs text-muted">{{ t('requests.letterTidHint') }}</p>
                     </div>
                     <UTextarea
