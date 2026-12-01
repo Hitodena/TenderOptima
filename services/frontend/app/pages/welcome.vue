@@ -1,0 +1,232 @@
+<template>
+	<UContainer class="pb-28 pt-4 md:py-10">
+		<div class="mx-auto max-w-lg">
+			<div class="mb-4 flex items-center gap-3">
+				<div class="min-w-0 flex-1">
+					<p class="text-xl font-bold text-highlighted">{{ stepTitle }}</p>
+					<p class="text-xs text-muted">{{ t('welcome.stepOf').replace('{n}', String(step)).replace('{total}', '3') }}</p>
+				</div>
+				<UButton color="neutral" variant="ghost" size="sm" @click="finish">{{ t('welcome.skip') }}</UButton>
+			</div>
+			<div class="mb-6 flex gap-1.5" aria-hidden="true">
+				<span v-for="i in 3" :key="i" class="h-1 flex-1 rounded-full" :class="i <= step ? 'bg-primary' : 'bg-elevated'" />
+			</div>
+
+			<!-- 1. where the letters to suppliers come from -->
+			<div v-if="step === 1" class="space-y-3">
+				<p class="text-[15px] leading-relaxed">{{ t('welcome.mailIntro') }}</p>
+				<button
+					v-for="o in mailOptions"
+					:key="o.key"
+					type="button"
+					class="w-full rounded-2xl border p-4 text-left transition-colors"
+					:class="mailMode === o.key ? 'border-primary ring-1 ring-primary bg-primary/5' : 'border-default'"
+					:aria-pressed="mailMode === o.key"
+					@click="mailMode = o.key"
+				>
+					<span class="flex items-center justify-between gap-2">
+						<span class="text-base font-semibold">{{ o.title }}</span>
+						<UBadge v-if="o.badge" color="success" variant="subtle" size="sm">{{ o.badge }}</UBadge>
+					</span>
+					<span class="mt-1.5 block text-[13px] leading-snug text-muted">{{ o.text }}</span>
+				</button>
+				<UButton block size="xl" class="mt-2" @click="step = mailMode === 'own' ? 2 : 3">{{ t('welcome.next') }}</UButton>
+			</div>
+
+			<!-- 2. connect the buyer's own mailbox -->
+			<div v-else-if="step === 2" class="space-y-4">
+				<div>
+					<p class="mb-2 text-sm font-medium">{{ t('profile.mailProviderLabel') }}</p>
+					<div class="flex flex-wrap gap-2">
+						<UButton
+							v-for="p in MAIL_PROVIDERS"
+							:key="p.key"
+							:color="provider === p.key ? 'primary' : 'neutral'"
+							:variant="provider === p.key ? 'soft' : 'outline'"
+							class="rounded-full"
+							@click="pickProvider(p.key)"
+						>{{ p.label }}</UButton>
+					</div>
+				</div>
+				<UFormField label="Email">
+					<UInput
+						id="welcome-email"
+						v-model="mail.email"
+						type="email"
+						inputmode="email"
+						autocomplete="email"
+						size="xl"
+						class="w-full"
+						placeholder="zakupki@company.by"
+						@blur="guessProvider"
+					/>
+				</UFormField>
+				<div class="rounded-xl bg-elevated/50 p-3">
+					<p class="mb-1 text-sm font-semibold">{{ t('profile.mailAppPasswordTitle') }}</p>
+					<ol class="list-decimal space-y-0.5 pl-5 text-sm text-muted">
+						<li v-for="s in currentProvider.steps" :key="s">{{ s }}</li>
+					</ol>
+				</div>
+				<UFormField :label="t('profile.mailAppPasswordLabel')">
+					<UInput id="welcome-password" v-model="mail.password" type="password" autocomplete="new-password" size="xl" class="w-full" />
+				</UFormField>
+				<div v-if="provider === 'other' || serversOpen" class="grid grid-cols-2 gap-3">
+					<UFormField label="SMTP host"><UInput v-model="mail.smtp_host" class="w-full" placeholder="smtp.example.com" /></UFormField>
+					<UFormField label="SMTP port"><UInput v-model="mail.smtp_port" inputmode="numeric" class="w-full" /></UFormField>
+					<UFormField label="IMAP host"><UInput v-model="mail.imap_host" class="w-full" placeholder="imap.example.com" /></UFormField>
+					<UFormField label="IMAP port"><UInput v-model="mail.imap_port" inputmode="numeric" class="w-full" /></UFormField>
+				</div>
+				<button v-else type="button" class="text-left text-sm font-medium text-primary" @click="serversOpen = true">
+					{{ t('profile.mailServersFilled').replace('{smtp}', mail.smtp_host).replace('{imap}', mail.imap_host) }}
+				</button>
+				<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="mailError" />
+				<p class="text-xs text-muted">{{ t('welcome.mailSafe') }}</p>
+				<div class="space-y-2">
+					<UButton block size="xl" :loading="savingMail" @click="connectMail">{{ t('welcome.connect') }}</UButton>
+					<UButton block size="lg" color="neutral" variant="ghost" @click="mailMode = 'service'; step = 3">{{ t('welcome.useService') }}</UButton>
+				</div>
+			</div>
+
+			<!-- 3. signature under every letter -->
+			<div v-else class="space-y-4">
+				<UAlert
+					v-if="mailConnected"
+					color="success"
+					variant="soft"
+					icon="i-lucide-circle-check"
+					:description="t('welcome.mailConnected').replace('{email}', connectedEmail)"
+				/>
+				<p class="text-[15px] leading-relaxed text-muted">{{ t('welcome.cardIntro') }}</p>
+				<UTextarea
+					id="welcome-card"
+					v-model="card"
+					autoresize
+					:rows="6"
+					size="xl"
+					class="w-full"
+					:placeholder="t('profile.businessCardPlaceholder')"
+				/>
+				<p v-if="cardTooShort" class="text-xs text-warning">{{ t('requests.businessCardModalWarnBody') }}</p>
+				<UButton block size="xl" :loading="savingCard" @click="saveCardAndGo">{{ t('welcome.findFirst') }}</UButton>
+				<p class="text-center text-xs text-muted">{{ t('welcome.tourHint') }}</p>
+			</div>
+		</div>
+	</UContainer>
+</template>
+
+<script lang="ts" setup>
+import type { MailAccountCreate, UserResponse } from '#shared/types'
+import { MAIL_PROVIDERS, providerForEmail, type MailProviderPreset } from '#shared/constants/mailProviders'
+import { getApiErrorDetail } from '#shared/utils/apiError'
+import { t } from '~/constants/translations'
+
+definePageMeta({ layout: 'default' })
+useHead({ title: 'Настройка — TenderOptima' })
+
+const { get, post, patch } = useApi()
+const { invalidate: invalidateUser } = useCurrentUser()
+
+const step = ref<1 | 2 | 3>(1)
+const mailMode = ref<'own' | 'service'>('own')
+const mailOptions = computed(() => [
+	{ key: 'own' as const, title: t('welcome.ownTitle'), text: t('welcome.ownText'), badge: t('welcome.recommended') },
+	{ key: 'service' as const, title: t('welcome.serviceTitle'), text: t('welcome.serviceText'), badge: '' },
+])
+const stepTitle = computed(() => [t('welcome.title1'), t('welcome.title2'), t('welcome.title3')][step.value - 1])
+
+const provider = ref<MailProviderPreset['key']>('yandex')
+const serversOpen = ref(false)
+const mail = reactive({ email: '', password: '', smtp_host: '', smtp_port: '465', imap_host: '', imap_port: '993' })
+const currentProvider = computed(() => MAIL_PROVIDERS.find((p) => p.key === provider.value) ?? MAIL_PROVIDERS[0]!)
+const savingMail = ref(false)
+const mailError = ref<string | null>(null)
+const mailConnected = ref(false)
+const connectedEmail = ref('')
+
+function pickProvider(key: MailProviderPreset['key']) {
+	provider.value = key
+	const p = currentProvider.value
+	mail.smtp_host = p.smtpHost
+	mail.imap_host = p.imapHost
+	if (p.smtpPort) mail.smtp_port = String(p.smtpPort)
+	if (p.imapPort) mail.imap_port = String(p.imapPort)
+	serversOpen.value = false
+}
+pickProvider(provider.value)
+
+function guessProvider() {
+	const p = providerForEmail(mail.email)
+	if (p && p.key !== provider.value) pickProvider(p.key)
+}
+
+/** The service checks sending and receiving before it saves the mailbox. */
+async function connectMail() {
+	const smtpPort = Number(mail.smtp_port)
+	const imapPort = Number(mail.imap_port)
+	if (!mail.email.trim() || !mail.password) {
+		mailError.value = t('welcome.mailMissing')
+		return
+	}
+	if (!Number.isInteger(smtpPort) || !Number.isInteger(imapPort)) {
+		mailError.value = t('profile.invalidMailPort')
+		return
+	}
+	savingMail.value = true
+	mailError.value = null
+	try {
+		const payload: MailAccountCreate = {
+			email: mail.email.trim(),
+			password: mail.password,
+			smtp_host: mail.smtp_host.trim(),
+			smtp_port: smtpPort,
+			imap_host: mail.imap_host.trim(),
+			imap_port: imapPort,
+		}
+		await post('/auth/me/mail-account', payload)
+		mailConnected.value = true
+		connectedEmail.value = payload.email
+		mail.password = ''
+		step.value = 3
+	} catch (e: unknown) {
+		mailError.value = friendlyMailError(getApiErrorDetail(e))
+	} finally {
+		savingMail.value = false
+	}
+}
+
+/** The check said no: tell what to do, not the server's technical text. */
+function friendlyMailError(detail: string | null | undefined): string {
+	if (!detail || /verification failed|SMTP|IMAP/i.test(detail)) return t('welcome.mailFailed')
+	return detail
+}
+
+const card = ref('')
+const savingCard = ref(false)
+const cardTooShort = computed(() => card.value.trim().split('\n').filter(Boolean).length < 3)
+
+onMounted(async () => {
+	try {
+		const user = await get<UserResponse>('/auth/me')
+		card.value = user.business_info ?? ''
+	} catch {
+		// the card stays empty; the buyer can fill it in
+	}
+})
+
+async function saveCardAndGo() {
+	savingCard.value = true
+	try {
+		if (card.value.trim()) await patch('/auth/me', { business_info: card.value.trim() })
+		invalidateUser()
+	} catch {
+		// the card can be filled in later in the settings
+	} finally {
+		savingCard.value = false
+	}
+	await navigateTo('/requests')
+}
+
+function finish() {
+	void navigateTo('/requests/history')
+}
+</script>

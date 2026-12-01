@@ -1,6 +1,8 @@
 import mimetypes
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 from urllib.parse import unquote
 
@@ -31,6 +33,7 @@ from backend.api.subscriptions.enforcement import (
 from backend.api.user_requests.schemas import (
     Attachment,
     LaunchMailingResponse,
+    ReminderStateResponse,
     RequestCloseResponse,
     RequestCreate,
     RequestEmailUpdate,
@@ -40,7 +43,11 @@ from backend.api.user_requests.schemas import (
     RequestUpdate,
     SearchQueuedResponse,
 )
-from backend.celery_app.tasks.email_tasks import send_emails
+from backend.celery_app.tasks.email_tasks import (
+    queue_reminders_for_request,
+    send_emails,
+    silent_suppliers,
+)
 from backend.celery_app.tasks.parser_tasks import run_parser_search
 from backend.core.config import ALLOWED_CONTENT_TYPES, Config
 from backend.db.dao import (
@@ -60,6 +67,10 @@ from backend.utils.email_utils import (
     build_request_email_body,
     refresh_request_email_body,
 )
+from backend.utils.reminder import (
+    REMINDER_AFTER_WORKING_DAYS,
+    add_working_days,
+)
 from backend.utils.upload_validation import reject_legacy_doc_upload
 
 router = APIRouter(prefix="/requests", tags=["Requests"])
@@ -76,11 +87,15 @@ async def _request_responses_with_stats(
         return []
     ids = [r.id for r in requests]
     stats = await EmailMessageDAO.get_message_stats_for_requests(session, ids)
+    last_replies = await EmailMessageDAO.get_last_replies_for_requests(
+        session, ids
+    )
     empty_stats = (0, 0, 0, 0, 0)
     is_first = total_count == 1
     return [
         RequestResponse.from_model(
             r,
+            last_reply=last_replies.get(r.id),
             supplier_messages_total=stats.get(r.id, empty_stats)[0],
             supplier_messages_incoming=stats.get(r.id, empty_stats)[1],
             supplier_messages_unread=stats.get(r.id, empty_stats)[2],
@@ -659,6 +674,13 @@ async def update_request_email_message(
         await RequestDAO.update_fields(
             session, request_id, email_subject=email_update.email_subject
         )
+    if (
+        email_update.remind_enabled is not None
+        and request.reminder_sent_at is None
+    ):
+        await RequestDAO.update_fields(
+            session, request_id, remind_enabled=email_update.remind_enabled
+        )
 
     if email_update.email_message is not None and email_update.refresh_params:
         # the text as edited on screen, with the current parameters
@@ -683,6 +705,78 @@ async def update_request_email_message(
 
     updated = await RequestDAO.get_by_id(session, request_id)
     return RequestResponse.model_validate(updated)
+
+
+@router.get(
+    "/{request_id}/reminder",
+    response_model=ReminderStateResponse,
+    summary="Who stays silent and whether the reminder already went",
+)
+async def get_request_reminder(
+    request_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> ReminderStateResponse:
+    request = await get_request_or_404(request_id, session, current_user)
+    silent, first_sent_at = await silent_suppliers(session, request.id)
+    due_at = (
+        add_working_days(first_sent_at, REMINDER_AFTER_WORKING_DAYS)
+        if first_sent_at
+        else None
+    )
+    return ReminderStateResponse(
+        silent=len(silent),
+        remind_enabled=request.remind_enabled,
+        reminder_sent_at=request.reminder_sent_at,
+        due_at=due_at if request.remind_enabled else None,
+        first_sent_at=first_sent_at,
+    )
+
+
+@router.post(
+    "/{request_id}/remind",
+    response_model=ReminderStateResponse,
+    summary="Remind silent suppliers now (once per request)",
+)
+async def remind_silent_suppliers(
+    request_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> ReminderStateResponse:
+    """The buyer's «Напомнить»: one letter now to every silent supplier."""
+    request = await get_request_or_404(request_id, session, current_user)
+    if request.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Пример запроса: письма не отправляются",
+        )
+    if request.reminder_sent_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Напоминание по этому запросу уже отправлено",
+        )
+    silent, first_sent_at = await silent_suppliers(session, request.id)
+    if not silent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Напоминать некому: все ответили или письма не дошли",
+        )
+    await ensure_can_send_emails(
+        session, current_user, pending_count=len(silent)
+    )
+    queued = await queue_reminders_for_request(
+        session,
+        SimpleNamespace(id=request.id, user=current_user),
+        now=datetime.now(UTC),
+        require_delay=False,
+    )
+    return ReminderStateResponse(
+        silent=queued,
+        remind_enabled=request.remind_enabled,
+        reminder_sent_at=datetime.now(UTC),
+        due_at=None,
+        first_sent_at=first_sent_at,
+    )
 
 
 @router.post(

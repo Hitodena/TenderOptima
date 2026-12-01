@@ -7,18 +7,120 @@
 				searchable
 				search-placeholder="Поиск по запросам"
 			>
+				<template #lead-actions>
+					<UButton
+						color="neutral"
+						variant="outline"
+						size="md"
+						class="shrink-0 rounded-full"
+						@click="compareOpen = true"
+					>
+						Сравнить
+					</UButton>
+				</template>
 				<template #actions>
 					<UButton
-						to="/requests"
 						color="neutral"
 						variant="ghost"
 						size="lg"
-						icon="i-lucide-plus"
-						class="shrink-0"
-						aria-label="Новый поиск"
-					/>
+						icon="i-lucide-sliders-horizontal"
+						class="relative shrink-0"
+						aria-label="Фильтры"
+						@click="filterOpen = true"
+					>
+						<span
+							v-if="filterActive"
+							class="absolute top-2 right-2 size-2 rounded-full bg-primary"
+							aria-hidden="true"
+						/>
+					</UButton>
 				</template>
 			</AppMobileBar>
+
+			<!-- phones: one filter sheet instead of tabs and chips -->
+			<UDrawer v-model:open="filterOpen" title="Фильтры запросов" :ui="{ content: 'md:hidden' }">
+				<template #body>
+					<div class="space-y-4 pb-2">
+						<div>
+							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Запросы</p>
+							<div class="flex flex-wrap gap-2">
+								<UButton
+									v-for="g in mobileTabs"
+									:key="g.value"
+									:color="activeTab === g.value ? 'primary' : 'neutral'"
+									:variant="activeTab === g.value ? 'soft' : 'outline'"
+									class="rounded-full"
+									@click="activeTab = g.value"
+								>{{ g.label }}</UButton>
+							</div>
+						</div>
+						<div>
+							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Показать</p>
+							<div class="flex flex-wrap gap-2">
+								<UButton
+									v-for="o in REQUEST_SHOW_OPTIONS"
+									:key="o.value"
+									:color="listFilter.show === o.value ? 'primary' : 'neutral'"
+									:variant="listFilter.show === o.value ? 'soft' : 'outline'"
+									class="rounded-full"
+									@click="listFilter.show = o.value"
+								>{{ o.label }}</UButton>
+							</div>
+						</div>
+						<div>
+							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Сортировка</p>
+							<div class="flex flex-wrap gap-2">
+								<UButton
+									v-for="o in REQUEST_SORT_OPTIONS"
+									:key="o.value"
+									:color="listFilter.sort === o.value ? 'primary' : 'neutral'"
+									:variant="listFilter.sort === o.value ? 'soft' : 'outline'"
+									class="rounded-full"
+									@click="listFilter.sort = o.value"
+								>{{ o.label }}</UButton>
+							</div>
+						</div>
+						<div class="flex gap-2 pt-2">
+							<UButton color="neutral" variant="soft" size="lg" class="flex-1 justify-center" @click="resetFilter">Сбросить</UButton>
+							<UButton size="lg" class="flex-1 justify-center" @click="filterOpen = false">Показать {{ visibleItems.length }}</UButton>
+						</div>
+					</div>
+				</template>
+			</UDrawer>
+			<div
+				v-if="filterActive"
+				class="-mx-4 mb-1 flex items-center justify-between border-b border-default/60 px-4 py-2 text-[13px] text-muted md:hidden"
+			>
+				<span>{{ filterLabel }} · {{ visibleItems.length }}</span>
+				<button type="button" class="font-semibold text-primary" @click="resetFilter">Сбросить</button>
+			</div>
+
+			<!-- «Сравнить»: pick a request with replies, open its offers side by side -->
+			<UDrawer v-model:open="compareOpen" title="Сравнить предложения" :ui="{ content: 'md:hidden' }">
+				<template #body>
+					<p class="-mt-2 mb-2 text-sm text-muted">Выберите запрос</p>
+					<ul class="-mx-4 divide-y divide-default/70">
+						<li v-for="req in compareCandidates" :key="req.id">
+							<NuxtLink
+								:to="`/requests/${req.id}/responses?tab=comparison`"
+								class="flex min-h-14 items-center gap-3 px-4"
+								@click="compareOpen = false"
+							>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate font-medium">{{ req.query }}</span>
+									<span class="block text-xs text-muted">
+										ответили {{ req.supplier_messages_incoming_suppliers ?? 0 }}
+									</span>
+								</span>
+								<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" />
+							</NuxtLink>
+						</li>
+						<li v-if="!compareCandidates.length" class="px-4 py-6 text-sm text-muted">
+							Сравнение появится, когда поставщики ответят хотя бы на один запрос.
+						</li>
+					</ul>
+				</template>
+			</UDrawer>
 
 			<div class="mb-4 hidden flex-row items-center justify-between gap-3 sm:mb-6 md:flex">
 				<div>
@@ -51,7 +153,6 @@
 			</div>
 
 			<UTabs v-model="activeTab" :items="tabs" :content="false" class="hidden md:block" :ui="{ list: 'mb-4' }" />
-			<AppSegmented v-model="activeTab" :items="mobileTabs" class="mb-3 md:hidden" />
 
 			<div v-if="loadingHistory" class="space-y-3">
 				<USkeleton v-for="i in 8" :key="i" class="h-18 w-full rounded-xl" />
@@ -59,9 +160,12 @@
 
 			<template v-else-if="items.length">
 				<!-- phones: a compact grouped list, two lines per request -->
+				<p v-if="!visibleItems.length" class="py-10 text-center text-sm text-muted md:hidden">
+					По этим фильтрам запросов нет.
+				</p>
 				<ul class="-mx-4 divide-y divide-default/60 border-y border-default/60 md:hidden">
 					<li
-						v-for="req in items"
+						v-for="req in visibleItems"
 						:key="req.id"
 						class="flex items-center gap-1 active:bg-elevated/60"
 					>
@@ -71,7 +175,15 @@
 									class="min-w-0 flex-1 truncate text-[15px] leading-snug"
 									:class="hasUnreadMessages(req) ? 'font-semibold text-highlighted' : 'font-medium'"
 								>{{ req.query }}</span>
-								<span class="shrink-0 text-xs text-dimmed tabular-nums">{{ formatShortDate(req.created_at) }}</span>
+								<span class="shrink-0 text-xs text-dimmed tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
+							</span>
+							<!-- the newest answer, like the first line of a letter in mail -->
+							<span
+								v-if="req.last_reply_from"
+								class="mt-0.5 block truncate text-[13px] text-muted"
+							>
+								<span :class="hasUnreadMessages(req) ? 'font-semibold text-highlighted' : 'font-medium text-default'">{{ replySender(req.last_reply_from) }}:</span>
+								{{ req.last_reply_preview }}
 							</span>
 							<span class="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
 								<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStatusColor(req.status))" />
@@ -222,6 +334,10 @@
 				<p v-if="!hasMore && items.length > PAGE_SIZE" class="text-center text-xs text-muted py-4">
 					Все запросы загружены
 				</p>
+				<p v-if="quota" class="py-4 text-center text-xs text-muted md:hidden">
+					{{ quota }}
+					<NuxtLink :to="subscriptionPath" class="ml-1 font-semibold text-primary">Тарифы</NuxtLink>
+				</p>
 			</template>
 
 			<div v-else class="text-center py-16">
@@ -245,10 +361,43 @@ import {
 	RequestStatus,
 } from '#shared/types'
 import { pluralizeLetters, pluralizeSuppliersGenitive, titleCaseWords } from '#shared/utils/textFormat'
+import {
+	applyRequestFilter,
+	DEFAULT_REQUEST_FILTER,
+	isFilterChanged,
+	quotaLine,
+	replySender,
+	REQUEST_SHOW_OPTIONS,
+	REQUEST_SORT_OPTIONS,
+	type RequestListFilter,
+} from '#shared/utils/requestListFilter'
+import { subscriptionPlansPath } from '#shared/utils/subscriptionDisplay'
 import { t } from '~/constants/translations'
 
 const { post, get } = useApi()
 const { formatDate } = useFormatDate()
+const { user, ensureLoaded: ensureUserLoaded } = useCurrentUser()
+onMounted(() => { void ensureUserLoaded() })
+
+// phone filter sheet: the server group (active / closed) + narrowing the page
+const filterOpen = ref(false)
+const listFilter = reactive<RequestListFilter>({ ...DEFAULT_REQUEST_FILTER })
+const filterActive = computed(() => isFilterChanged(listFilter) || activeTab.value !== RequestHistoryGroup.ACTIVE)
+const filterLabel = computed(() => {
+	const parts: string[] = []
+	if (activeTab.value !== RequestHistoryGroup.ACTIVE) parts.push('Завершённые')
+	if (listFilter.show !== 'all') parts.push(REQUEST_SHOW_OPTIONS.find((o) => o.value === listFilter.show)!.label)
+	if (listFilter.sort !== DEFAULT_REQUEST_FILTER.sort) parts.push(REQUEST_SORT_OPTIONS.find((o) => o.value === listFilter.sort)!.label)
+	return parts.join(' · ')
+})
+const visibleItems = computed(() => applyRequestFilter(items.value, listFilter))
+const quota = computed(() => quotaLine(user.value?.subscription))
+const subscriptionPath = computed(() => subscriptionPlansPath())
+
+function resetFilter() {
+	Object.assign(listFilter, DEFAULT_REQUEST_FILTER)
+	activeTab.value = RequestHistoryGroup.ACTIVE
+}
 
 function showMessageStats(req: RequestResponse): boolean {
 	return (
@@ -321,6 +470,11 @@ const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 
 const items = ref<RequestResponse[]>([])
+const compareOpen = ref(false)
+// requests with at least one supplier answer can be compared
+const compareCandidates = computed(() =>
+	items.value.filter((r) => !r.is_demo && (r.supplier_messages_incoming_suppliers ?? 0) > 0),
+)
 const loadingHistory = ref(true)
 const loadingMore = ref(false)
 const page = ref(1)

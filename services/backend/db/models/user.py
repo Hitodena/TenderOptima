@@ -22,6 +22,9 @@ class User(IDMixinUUID, TimestampMixin, Base):
 
     contact_email: Mapped[str | None] = mapped_column()
     business_info: Mapped[str | None] = mapped_column(Text)
+    # the buyer's own text of the reminder to silent suppliers, one for
+    # all requests; None means the default (utils/reminder.py)
+    reminder_text: Mapped[str | None] = mapped_column(Text)
 
     mail_account_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

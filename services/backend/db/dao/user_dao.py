@@ -122,8 +122,14 @@ class UserDAO(BaseDAO[User]):
         company_name: str | None = None,
         contact_email: str | None = None,
         business_info: str | None = None,
+        reminder_text: str | None = None,
+        reset_reminder_text: bool = False,
     ) -> User:
-        """Update user contact info when it belongs to the given user."""
+        """Update user contact info when it belongs to the given user.
+
+        ``reminder_text`` saves the buyer's own reminder text;
+        ``reset_reminder_text`` clears it back to the default.
+        """
         logger.debug(
             "Updating user contact info",
             model=cls.model,
@@ -145,6 +151,10 @@ class UserDAO(BaseDAO[User]):
                 user.contact_email = contact_email
             if business_info is not None:
                 user.business_info = business_info
+            if reset_reminder_text:
+                user.reminder_text = None
+            elif reminder_text is not None:
+                user.reminder_text = reminder_text
             session.add(user)
             await session.flush()
             await session.refresh(user)

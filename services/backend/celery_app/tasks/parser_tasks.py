@@ -23,6 +23,47 @@ PARSER_QUERY_SUFFIX = "от производителя оптом"
 _ERROR_DETAIL_MAX = 8000
 
 
+SNIPPET_MAX_LENGTH = 600
+
+
+def search_snippet(result: ParserResult) -> str | None:
+    """The text the search found about the company, without the page title.
+
+    The parser joins the page title and the search result text into
+    ``description`` ("<title>. <text>"); the title already is the
+    company name on screen, so only the text after it is kept.
+    """
+    text = (result.description or "").strip()
+    title = (result.page_title or "").strip()
+    if title and text.startswith(title):
+        text = text[len(title) :].lstrip(" .|—-").strip()
+    if not text:
+        return None
+    if len(text) > SNIPPET_MAX_LENGTH:
+        text = text[:SNIPPET_MAX_LENGTH].rsplit(" ", 1)[0] + "…"
+    return text
+
+
+def first_email_per_mailbox(
+    candidates: list[tuple[str, "ParserResult"]],
+    taken: set[str],
+) -> tuple[list[tuple[str, "ParserResult"]], int]:
+    """Keep one site per mailbox: several sites with one address get one
+    letter. ``taken`` holds addresses already on the request; it is
+    extended in place. Returns the kept candidates and how many were
+    dropped."""
+    kept: list[tuple[str, ParserResult]] = []
+    dropped = 0
+    for domain, result in candidates:
+        email = result.emails[0].strip().lower()
+        if email in taken:
+            dropped += 1
+            continue
+        taken.add(email)
+        kept.append((domain, result))
+    return kept, dropped
+
+
 def _append_to_query_parts(query: str, suffix: str) -> str:
     parts = [q.strip() for q in query.split(",") if q.strip()]
     if not parts:
@@ -168,6 +209,17 @@ async def run_parser_search(self, request_id: str) -> dict:
             candidates.append((result.domain, result))
 
         async with db_manager.session() as session:
+            already = await RequestSupplierDAO.get_by_request(
+                session, req_uuid
+            )
+            taken = {
+                (rs.sent_to_email or "").strip().lower()
+                for rs in already
+                if rs.sent_to_email
+            }
+            candidates, skipped_same_mailbox = first_email_per_mailbox(
+                candidates, taken
+            )
             for domain, result in candidates:
                 supplier = await SupplierDAO.get_or_create_by_domain(
                     session,
@@ -194,6 +246,7 @@ async def run_parser_search(self, request_id: str) -> dict:
                         sent_to_email=result.emails[0],
                         sent_status=RequestSupplierStatus.PENDING,
                         is_enabled=False,
+                        search_snippet=search_snippet(result),
                     )
                     saved += 1
 
@@ -216,6 +269,7 @@ async def run_parser_search(self, request_id: str) -> dict:
             skipped_blacklisted=skipped_blacklisted,
             skipped_no_email=skipped_no_email,
             skipped_invalid=skipped_invalid,
+            skipped_same_mailbox=skipped_same_mailbox,
         )
         return {
             "saved": saved,

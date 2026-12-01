@@ -155,13 +155,44 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 											<h3 class="text-sm font-semibold">Добавить личный почтовый аккаунт</h3>
 											<p class="text-sm text-muted">SMTP и IMAP проверяются до сохранения. Пароль сохраняется только в зашифрованном виде.</p>
 										</div>
+										<!-- where the mail lives: servers and ports are filled in by the choice -->
+										<div>
+											<p class="mb-2 text-sm font-medium">{{ t('profile.mailProviderLabel') }}</p>
+											<div class="flex flex-wrap gap-2">
+												<UButton
+													v-for="p in MAIL_PROVIDERS"
+													:key="p.key"
+													:color="mailProvider === p.key ? 'primary' : 'neutral'"
+													:variant="mailProvider === p.key ? 'soft' : 'outline'"
+													size="md"
+													class="rounded-full"
+													@click="pickMailProvider(p.key)"
+												>{{ p.label }}</UButton>
+											</div>
+										</div>
 										<div class="grid gap-3 sm:grid-cols-2">
-											<UFormField label="Email" class="sm:col-span-2"><UInput v-model="mailForm.email" type="email" class="w-full" autocomplete="email" /></UFormField>
-											<UFormField label="SMTP host"><UInput v-model="mailForm.smtp_host" class="w-full" placeholder="smtp.example.com" /></UFormField>
-											<UFormField label="SMTP port"><UInput v-model="mailForm.smtp_port" type="number" min="1" max="65535" class="w-full" /></UFormField>
-											<UFormField label="IMAP host"><UInput v-model="mailForm.imap_host" class="w-full" placeholder="imap.example.com" /></UFormField>
-											<UFormField label="IMAP port"><UInput v-model="mailForm.imap_port" type="number" min="1" max="65535" class="w-full" /></UFormField>
-											<UFormField label="Пароль" class="sm:col-span-2"><UInput v-model="mailForm.password" type="password" class="w-full" autocomplete="new-password" /></UFormField>
+											<UFormField label="Email" class="sm:col-span-2"><UInput v-model="mailForm.email" type="email" inputmode="email" class="w-full" autocomplete="email" placeholder="zakupki@company.by" @blur="guessMailProvider" /></UFormField>
+											<div class="sm:col-span-2 rounded-lg bg-elevated/50 p-3">
+												<p class="mb-1 text-sm font-semibold">{{ t('profile.mailAppPasswordTitle') }}</p>
+												<ol class="list-decimal space-y-0.5 pl-5 text-sm text-muted">
+													<li v-for="step in currentMailProvider.steps" :key="step">{{ step }}</li>
+												</ol>
+											</div>
+											<UFormField :label="t('profile.mailAppPasswordLabel')" class="sm:col-span-2"><UInput v-model="mailForm.password" type="password" class="w-full" autocomplete="new-password" /></UFormField>
+											<template v-if="showMailServers">
+												<UFormField label="SMTP host"><UInput v-model="mailForm.smtp_host" class="w-full" placeholder="smtp.example.com" /></UFormField>
+												<UFormField label="SMTP port"><UInput v-model="mailForm.smtp_port" type="number" inputmode="numeric" min="1" max="65535" class="w-full" /></UFormField>
+												<UFormField label="IMAP host"><UInput v-model="mailForm.imap_host" class="w-full" placeholder="imap.example.com" /></UFormField>
+												<UFormField label="IMAP port"><UInput v-model="mailForm.imap_port" type="number" inputmode="numeric" min="1" max="65535" class="w-full" /></UFormField>
+											</template>
+											<button
+												v-else
+												type="button"
+												class="sm:col-span-2 text-left text-sm font-medium text-primary"
+												@click="mailServersOpen = true"
+											>
+												{{ t('profile.mailServersFilled').replace('{smtp}', mailForm.smtp_host).replace('{imap}', mailForm.imap_host) }}
+											</button>
 										</div>
 										<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="mailError" />
 										<UAlert v-if="mailSuccess" color="success" variant="soft" icon="i-lucide-check" description="Почтовый аккаунт проверен и сохранён" />
@@ -378,6 +409,7 @@ import type {
 	UserUpdate,
 } from '#shared/types'
 import { getApiErrorDetail } from '#shared/utils/apiError'
+import { MAIL_PROVIDERS, providerForEmail, type MailProviderPreset } from '#shared/constants/mailProviders'
 import { t } from '~/constants/translations'
 
 definePageMeta({ layout: 'default' })
@@ -464,6 +496,32 @@ const mailError = ref<string | null>(null)
 const mailSuccess = ref(false)
 const mailLoadError = ref<string | null>(null)
 
+// the buyer picks the mail service; servers are typed only for another one
+const mailProvider = ref<MailProviderPreset['key']>('yandex')
+const mailServersOpen = ref(false)
+const currentMailProvider = computed(
+	() => MAIL_PROVIDERS.find((p) => p.key === mailProvider.value) ?? MAIL_PROVIDERS[0]!,
+)
+const showMailServers = computed(() => mailProvider.value === 'other' || mailServersOpen.value)
+
+function pickMailProvider(key: MailProviderPreset['key']) {
+	mailProvider.value = key
+	const p = currentMailProvider.value
+	mailForm.smtp_host = p.smtpHost
+	mailForm.imap_host = p.imapHost
+	if (p.smtpPort) mailForm.smtp_port = String(p.smtpPort)
+	if (p.imapPort) mailForm.imap_port = String(p.imapPort)
+	mailServersOpen.value = false
+}
+
+/** The typed address tells the service: yandex.by → Яндекс. */
+function guessMailProvider() {
+	const p = providerForEmail(mailForm.email)
+	if (p && p.key !== mailProvider.value) pickMailProvider(p.key)
+}
+
+pickMailProvider(mailProvider.value)
+
 async function loadMailSettings() {
 	mailLoadError.value = null
 	try {
@@ -496,12 +554,17 @@ async function saveMailSettings() {
 		}
 		await post('/auth/me/mail-account', payload)
 		Object.assign(mailForm, { email: '', password: '', smtp_host: '', smtp_port: '465', imap_host: '', imap_port: '993' })
+		pickMailProvider(mailProvider.value)
 		await loadMailSettings()
 		mailSuccess.value = true
 		setTimeout(() => { mailSuccess.value = false }, 3000)
 	}
 	catch (e: unknown) {
-		mailError.value = getApiErrorDetail(e) ?? t('profile.mailSaveError')
+		const detail = getApiErrorDetail(e)
+		// the server's check text is technical English: say what to do instead
+		mailError.value = !detail || /verification failed|SMTP|IMAP/i.test(detail)
+			? t('welcome.mailFailed')
+			: detail
 	}
 	finally { savingMail.value = false }
 }

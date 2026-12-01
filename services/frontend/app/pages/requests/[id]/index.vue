@@ -297,24 +297,38 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 						<li
 							v-for="rs in filteredSuppliers"
 							:key="rs.id"
-							class="flex items-center gap-2 px-4 py-2.5"
+							class="px-4 py-2.5"
 						>
+							<div class="flex items-start gap-2">
 							<button
 								type="button"
 								class="min-w-0 flex-1 text-left"
 								:class="lockedRowContentClass(rs)"
-								:disabled="rs.sent_status !== RequestSupplierStatus.REPLIED"
-								@click="openSupplierThread(rs)"
+								:aria-expanded="expandedSupplierIds.has(rs.id)"
+								@click="onSupplierCardTap(rs)"
 							>
-								<span class="supplier-company-title block text-[15px] font-semibold leading-snug">
-									{{ rs.supplier?.company_name }}
+								<span class="flex min-w-0 items-baseline gap-2">
+									<span class="shrink-0 text-[15px] font-semibold leading-snug">
+										{{ supplierCardTitle(rs) }}
+									</span>
+									<span
+										v-if="rs.supplier?.main_email"
+										class="min-w-0 flex-1 truncate text-right text-xs text-muted"
+									>{{ rs.supplier.main_email }}</span>
 								</span>
-								<span class="mt-0.5 flex items-center gap-1.5 text-sm text-muted">
+								<span
+									v-if="rs.sent_status !== RequestSupplierStatus.PENDING"
+									class="mt-0.5 flex items-center gap-1.5 text-xs text-muted"
+								>
 									<span class="size-2 shrink-0 rounded-full" :class="statusDotClass(rs.sent_status)" />
-									<span class="shrink-0">{{ getSupplierStatusLabel(rs.sent_status) }}</span>
-									<span v-if="rs.supplier?.main_email" class="truncate">· {{ rs.supplier.main_email }}</span>
+									{{ getSupplierStatusLabel(rs.sent_status) }}
 								</span>
+								<span
+									v-if="supplierCardText(rs)"
+									class="mt-0.5 block text-[13px] leading-snug text-muted line-clamp-2"
+								>{{ supplierCardText(rs) }}</span>
 							</button>
+							<div class="flex shrink-0 items-center gap-1 pt-0.5">
 							<UDropdownMenu
 								v-if="supplierCardMenu(rs).length"
 								:items="supplierCardMenu(rs)"
@@ -330,11 +344,32 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 							</UDropdownMenu>
 							<USwitch
 								v-if="canManageMailingSelection"
+								size="lg"
 								:model-value="rs.is_enabled"
 								:disabled="updatingToggle || !canToggleSupplier(rs) || isSupplierRowLocked(rs)"
 								:aria-label="`Включить в рассылку: ${rs.supplier?.company_name}`"
 								@update:model-value="(val: any) => handleToggle(rs, Boolean(val))"
 							/>
+							</div>
+							</div>
+							<div
+								v-if="expandedSupplierIds.has(rs.id)"
+								class="mt-1.5 space-y-1 text-[13px] leading-snug text-muted"
+							>
+								<p v-if="rs.supplier?.company_name && rs.supplier.company_name !== supplierCardTitle(rs)">
+									{{ rs.supplier.company_name }}
+								</p>
+								<a
+									v-if="rs.supplier?.domain && !isSupplierRowLocked(rs)"
+									:href="toExternalUrl(rs.supplier.domain)"
+									target="_blank"
+									rel="noopener"
+									class="inline-flex items-center gap-1 font-medium text-primary"
+								>
+									{{ t('requests.openSupplierSite') }}
+									<UIcon name="i-lucide-external-link" class="size-3.5" />
+								</a>
+							</div>
 						</li>
 					</ul>
 				</div>
@@ -374,6 +409,11 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 										:title="row.original.supplier?.company_name ?? undefined">
 										{{ row.original.supplier?.company_name }}
 									</span>
+									<span
+										v-if="row.original.search_snippet"
+										class="mt-0.5 block text-xs leading-snug text-muted line-clamp-2"
+										:title="row.original.search_snippet"
+									>{{ row.original.search_snippet }}</span>
 								</div>
 							</template>
 
@@ -1118,6 +1158,31 @@ function supplierCardMenu(rs: RequestSupplierResponse) {
 		items.push({ label: 'Убрать из списка', icon: 'i-lucide-trash-2', color: 'error', onSelect: () => confirmDeleteSupplier(rs.id) })
 	}
 	return items.length ? [items] : []
+}
+
+// phone cards: the domain says who it is, the search text says what they do
+const expandedSupplierIds = reactive(new Set<string>())
+
+function supplierCardTitle(rs: RequestSupplierResponse): string {
+	const domain = rs.supplier?.domain
+	return domain ? formatDomainLabel(domain) : (rs.supplier?.company_name ?? '')
+}
+
+/** Search text under the domain; the page title when the search gave none. */
+function supplierCardText(rs: RequestSupplierResponse): string {
+	const snippet = rs.search_snippet?.trim()
+	if (snippet) return snippet
+	const name = rs.supplier?.company_name?.trim() ?? ''
+	return name && name !== supplierCardTitle(rs) ? name : ''
+}
+
+function onSupplierCardTap(rs: RequestSupplierResponse) {
+	if (rs.sent_status === RequestSupplierStatus.REPLIED) {
+		openSupplierThread(rs)
+		return
+	}
+	if (expandedSupplierIds.has(rs.id)) expandedSupplierIds.delete(rs.id)
+	else expandedSupplierIds.add(rs.id)
 }
 
 function openSupplierThread(rs: RequestSupplierResponse) {

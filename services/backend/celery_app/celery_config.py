@@ -146,6 +146,14 @@ class CeleryConfig:
             "queue": "mail_reply",
             "routing_key": "mail.reply",
         },
+        "mail.remind_one": {
+            "queue": "mail_reply",
+            "routing_key": "mail.reply",
+        },
+        "mail.remind_scan": {
+            "queue": "mail_reply",
+            "routing_key": "mail.reply",
+        },
         "parser.search": {
             "queue": "parser_search",
             "routing_key": "parser.search",
@@ -244,5 +252,12 @@ class CeleryConfig:
             "schedule": crontab(minute="*/1"),
             "args": (),
             "options": {"queue": "mail_poll", "expires": 600},
+        },
+        # one reminder to silent suppliers once its delay has passed
+        "remind-silent-suppliers": {
+            "task": "mail.remind_scan",
+            "schedule": crontab(minute=15),
+            "args": (),
+            "options": {"expires": 3000},
         },
     }

@@ -1,11 +1,16 @@
 <template>
+	<!-- phones: the file takes the whole screen, zoom with two fingers -->
 	<UModal
 		v-model:open="isOpen"
 		:title="attachment?.filename || 'Файл'"
-		:ui="{ content: 'max-w-5xl w-[calc(100vw-2rem)]', body: 'p-0 sm:p-0' }"
+		:fullscreen="isPhone"
+		:ui="isPhone ? { body: 'p-0 sm:p-0 flex-1 flex' } : { content: 'max-w-5xl w-[calc(100vw-2rem)]', body: 'p-0 sm:p-0' }"
 	>
 		<template #body>
-			<div class="h-[75vh] min-h-80 bg-elevated flex items-center justify-center">
+			<div
+				class="bg-elevated flex items-center justify-center"
+				:class="isPhone ? 'min-h-0 w-full flex-1' : 'h-[75vh] min-h-80'"
+			>
 				<div v-if="loading" class="flex items-center gap-2 text-sm text-muted">
 					<UIcon name="i-lucide-loader" class="w-4 h-4 animate-spin" />
 					Загружаем файл…
@@ -51,7 +56,10 @@
 
 <script lang="ts" setup>
 import type { ThreadAttachment } from '#shared/types'
+import { useMediaQuery } from '@vueuse/core'
 import { fileKind } from '#shared/utils/emailThread'
+
+const isPhone = useMediaQuery('(max-width: 767px)')
 
 const props = defineProps<{
 	attachment: ThreadAttachment | null
