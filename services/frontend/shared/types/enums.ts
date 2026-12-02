@@ -22,6 +22,7 @@ export type RequestSupplierStatus =
 export const RequestHistoryGroup = {
 	ACTIVE: 'active',
 	CLOSED: 'closed',
+	ALL: 'all',
 } as const;
 
 export type RequestHistoryGroup =

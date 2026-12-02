@@ -570,12 +570,7 @@ v-else
 											<td
 v-for="supplier in sortedComparisonSuppliers"
 												:key="`compliance-${supplier.rs_id}`" class="px-3 py-3 align-middle">
-												<UIcon
-:name="complianceForSupplier(supplier).passed
-													? 'i-lucide-circle-check'
-													: 'i-lucide-circle-x'" class="w-5 h-5 shrink-0" :class="complianceForSupplier(supplier).passed
-														? 'text-success'
-														: 'text-error'" />
+												<InboxComplianceBadge :value="complianceForSupplier(supplier)" />
 											</td>
 										</tr>
 										<tr class="border-t border-default/50 bg-elevated/20">
@@ -2317,12 +2312,7 @@ async function confirmClearWinner() {
 }
 
 function complianceForSupplier(supplier: ComparisonSupplier) {
-	const requirements = comparison.value?.requirements ?? []
-	if (requirements.length === 0) return { passed: false }
-	const passed = requirements.every(
-		(req) => supplier.statuses[req] === 'met',
-	)
-	return { passed }
+	return computeCompliance(supplier, comparison.value?.requirements ?? [])
 }
 
 function applyEmailAnalysis(data: EmailAnalysisResponse) {

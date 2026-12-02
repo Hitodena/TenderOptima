@@ -1,7 +1,7 @@
 import uuid
 
 from loguru import logger
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -107,6 +107,8 @@ class RequestDAO(BaseDAO[Request]):
             offset = max(page - 1, 0) * size
             if group == RequestHistoryGroup.CLOSED:
                 status_filter = cls.model.status == RequestStatus.CLOSED.value
+            elif group == RequestHistoryGroup.ALL:
+                status_filter = true()
             else:
                 status_filter = cls.model.status != RequestStatus.CLOSED.value
             stmt = (
