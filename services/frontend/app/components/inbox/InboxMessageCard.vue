@@ -221,7 +221,7 @@
 			>
 				<InboxAttachmentThumb :attachment="att" />
 				<span class="min-w-0 flex-1">
-					<span class="block text-xs font-medium leading-snug line-clamp-2 [overflow-wrap:anywhere]" :title="att.filename">{{ att.filename }}</span>
+					<span class="text-xs font-medium leading-snug line-clamp-2 [overflow-wrap:anywhere]" :title="att.filename">{{ att.filename }}</span>
 					<span class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted mt-0.5">
 						<span
 							v-if="att.doc_label && att.doc_type !== 'other' && att.doc_type !== 'image'"

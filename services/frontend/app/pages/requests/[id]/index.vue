@@ -384,7 +384,7 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 								</span>
 								<span
 									v-if="supplierCardText(rs)"
-									class="mt-0.5 block text-[13px] leading-snug text-muted line-clamp-2"
+									class="mt-0.5 text-[13px] leading-snug text-muted line-clamp-2"
 								>{{ supplierCardText(rs) }}</span>
 							</button>
 							<div class="flex shrink-0 items-center gap-1 pt-0.5">
@@ -474,7 +474,7 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 									>не по теме?</span>
 									<span
 										v-if="row.original.search_snippet"
-										class="mt-0.5 block text-xs leading-snug text-muted line-clamp-2"
+										class="mt-0.5 text-xs leading-snug text-muted line-clamp-2"
 										:title="row.original.search_snippet"
 									>{{ row.original.search_snippet }}</span>
 								</div>
