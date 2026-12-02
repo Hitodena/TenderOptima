@@ -6,16 +6,17 @@
 			<p class="text-sm font-semibold text-highlighted">Нужен отдельный пароль — не тот, которым вы входите в почту</p>
 			<p class="mt-1 text-sm text-muted">
 				{{ provider.label }} не пускает сторонние сервисы по обычному паролю. В настройках почты создаётся
-				<b>пароль приложения</b> — отдельный, только для TenderOptima. Ваш основной пароль остаётся у вас,
-				а отключить TenderOptima можно, удалив этот пароль. Около 2 минут.
+				<b>пароль приложения</b> — отдельный, только для TenderOptima. Ваш основной пароль остаётся у вас.
+				Около 2 минут.
 			</p>
 		</div>
 
+		<!-- a calm hint, not a yellow warning (owner 2026-12-02) -->
 		<UAlert
 			v-if="provider.note"
-			color="warning"
+			color="neutral"
 			variant="soft"
-			icon="i-lucide-clock"
+			icon="i-lucide-info"
 			:description="provider.note"
 		/>
 
@@ -26,7 +27,7 @@
 					aria-hidden="true"
 				>{{ i + 1 }}</span>
 				<div class="min-w-0 flex-1">
-					<p v-if="s.prepare" class="mb-0.5 text-xs font-medium text-warning">Если ещё не сделано</p>
+					<p v-if="s.prepare" class="mb-0.5 text-xs font-medium text-muted">Если ещё не сделано</p>
 					<p class="text-sm font-semibold text-highlighted">{{ s.title }}</p>
 					<p class="text-sm text-muted">{{ s.text }}</p>
 					<a
