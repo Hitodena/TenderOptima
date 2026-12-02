@@ -6,12 +6,12 @@
 			:aria-label="`Статус: ${label}. Изменить`"
 			@click.stop
 		>
-			<slot :label="label" :color="color" :manual="Boolean(request.stage_override)" />
+			<slot :label="label" :color="color" />
 			<UIcon v-if="saving" name="i-lucide-loader" class="size-3.5 animate-spin text-muted" />
 			<UIcon v-else name="i-lucide-chevron-down" class="size-3.5 text-muted" />
 		</button>
 	</UDropdownMenu>
-	<slot v-else :label="label" :color="color" :manual="false" />
+	<slot v-else :label="label" :color="color" />
 </template>
 
 <script lang="ts" setup>
@@ -63,14 +63,8 @@ const items = computed(() => {
 		},
 		option('closed'),
 	]]
-	if (props.request.stage_override) {
-		groups.push([{
-			label: 'Автоматически',
-			icon: 'i-lucide-rotate-ccw',
-			description: 'Статус по письмам, ответам и победителю',
-			onSelect: () => { void setStage(null) },
-		}])
-	}
+	// a stage set by hand stays (owner 2026-12-02: no «вручную» marks, no
+	// «Автоматически» — fewer things to read in the menu)
 	return groups
 })
 </script>

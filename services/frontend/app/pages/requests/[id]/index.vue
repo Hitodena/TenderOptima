@@ -68,9 +68,9 @@ to="/requests/history" variant="ghost" color="neutral" size="sm"
 					<div class="flex items-center gap-x-3 gap-y-1.5 mb-1 flex-wrap">
 						<h1 class="text-xl font-bold leading-tight text-highlighted break-words sm:text-2xl sm:truncate">{{ request.query }}</h1>
 						<RequestsRequestStageMenu :request="request" @updated="onStageUpdated">
-							<template #default="{ label, color, manual }">
+							<template #default="{ label, color }">
 								<UBadge :color="color" variant="subtle" size="lg">
-									{{ label }}<span v-if="manual" class="ml-1 opacity-70">· вручную</span>
+									{{ label }}
 								</UBadge>
 							</template>
 						</RequestsRequestStageMenu>
