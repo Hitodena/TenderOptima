@@ -14,6 +14,9 @@ class NewsCreate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
     module_name: str | None = Field(default=None, max_length=100)
     severity: NewsSeverity = "warning"
+    # how many hours to show; None — the default for the kind (outage 24 h),
+    # 0 — until switched off
+    show_hours: int | None = Field(default=None, ge=0, le=24 * 365)
 
 
 class NewsUpdate(BaseModel):
@@ -24,6 +27,8 @@ class NewsUpdate(BaseModel):
     module_name: str | None = Field(default=None, max_length=100)
     severity: NewsSeverity | None = None
     is_active: bool | None = None
+    # new hours from now; 0 — until switched off
+    show_hours: int | None = Field(default=None, ge=0, le=24 * 365)
 
 
 class NewsResponse(BaseModel):
@@ -35,6 +40,7 @@ class NewsResponse(BaseModel):
     module_name: str | None
     severity: NewsSeverity
     is_active: bool
+    show_until: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

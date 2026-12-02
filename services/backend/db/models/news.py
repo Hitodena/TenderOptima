@@ -23,6 +23,10 @@ class News(IDMixinUUID, TimestampMixin, Base):
         String(16), default="warning", nullable=False
     )
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    # shown until then (NULL — until switched off); an outage lasts 24 h
+    show_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

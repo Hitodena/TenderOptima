@@ -172,8 +172,8 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 										</div>
 										<div class="grid gap-3 sm:grid-cols-2">
 											<UFormField label="Email" class="sm:col-span-2"><UInput v-model="mailForm.email" type="email" inputmode="email" class="w-full" autocomplete="email" placeholder="zakupki@company.by" @blur="guessMailProvider" /></UFormField>
-											<MailAppPasswordGuide :provider="currentMailProvider" class="sm:col-span-2" />
 											<UFormField :label="t('profile.mailAppPasswordLabel')" :hint="currentMailProvider.passwordHint" class="sm:col-span-2"><UInput v-model="mailForm.password" type="password" class="w-full" autocomplete="new-password" /></UFormField>
+											<MailAppPasswordGuide :provider="currentMailProvider" class="sm:col-span-2" />
 											<UAlert
 												v-if="mailPasswordLooksOrdinary"
 												class="sm:col-span-2"
@@ -199,7 +199,7 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 											</button>
 										</div>
 										<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :title="mailError.title" :description="mailError.text" />
-										<UAlert v-if="mailSuccess" color="success" variant="soft" icon="i-lucide-check" description="Почтовый аккаунт проверен и сохранён" />
+										<UAlert v-if="mailSuccess" color="success" variant="soft" icon="i-lucide-check" :description="'Почтовый аккаунт проверен и сохранён.' + (currentMailProvider.afterConnectNote ? ' ' + currentMailProvider.afterConnectNote : '')" />
 										<UButton block :loading="savingMail" leading-icon="i-lucide-save" @click="saveMailSettings">Добавить личную почту</UButton>
 									</div>
 								</UCard>
@@ -569,7 +569,8 @@ async function saveMailSettings() {
 		pickMailProvider(mailProvider.value)
 		await loadMailSettings()
 		mailSuccess.value = true
-		setTimeout(() => { mailSuccess.value = false }, 3000)
+		// long enough to read the provider's note after connecting
+		setTimeout(() => { mailSuccess.value = false }, 10000)
 	}
 	catch (e: unknown) {
 		const detail = getApiErrorDetail(e)

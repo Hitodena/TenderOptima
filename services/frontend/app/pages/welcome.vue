@@ -61,13 +61,14 @@
 						@blur="guessProvider"
 					/>
 				</UFormField>
-				<MailAppPasswordGuide :provider="currentProvider" />
 				<UFormField
 					:label="t('profile.mailAppPasswordLabel')"
 					:hint="currentProvider.passwordHint"
 				>
 					<UInput id="welcome-password" v-model="mail.password" type="password" autocomplete="new-password" size="xl" class="w-full" />
 				</UFormField>
+				<!-- the password right under the address; how to get it below -->
+				<MailAppPasswordGuide :provider="currentProvider" />
 				<UAlert
 					v-if="passwordLooksOrdinary"
 					color="warning"
@@ -100,7 +101,8 @@
 					color="success"
 					variant="soft"
 					icon="i-lucide-circle-check"
-					:description="t('welcome.mailConnected').replace('{email}', connectedEmail)"
+					:description="t('welcome.mailConnected').replace('{email}', connectedEmail)
+						+ (currentProvider.afterConnectNote ? ' ' + currentProvider.afterConnectNote : '')"
 				/>
 				<p class="text-[15px] leading-relaxed text-muted">{{ t('welcome.cardIntro') }}</p>
 				<UTextarea

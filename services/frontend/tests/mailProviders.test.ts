@@ -58,7 +58,7 @@ describe('MAIL_PROVIDERS', () => {
 	})
 
 	it('warns about the Yandex delay and Google limits', () => {
-		assert.match(MAIL_PROVIDERS.find((p) => p.key === 'yandex')!.note ?? '', /2–3 часа/)
+		assert.match(MAIL_PROVIDERS.find((p) => p.key === 'yandex')!.afterConnectNote ?? '', /2–3 часов/)
 		assert.match(MAIL_PROVIDERS.find((p) => p.key === 'gmail')!.note ?? '', /рабочих/)
 	})
 })

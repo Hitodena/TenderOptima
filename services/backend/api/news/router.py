@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -15,6 +16,7 @@ from backend.api.news.schemas import (
     NewsUpdate,
 )
 from backend.db.models import News, NewsRead, User
+from backend.utils.news_visibility import is_visible, show_until_for
 
 admin_router = APIRouter(prefix="/admin/news", tags=["Admin news"])
 user_router = APIRouter(prefix="/news", tags=["News"])
@@ -59,6 +61,9 @@ async def create_news(
         module_name=body.module_name or None,
         severity=body.severity,
         is_active=True,
+        show_until=show_until_for(
+            body.severity, body.show_hours, datetime.now(UTC)
+        ),
         created_by_admin_id=admin.id,
     )
     session.add(news)
@@ -90,6 +95,13 @@ async def update_news(
         value = changes.get(field)
         if value is not None:
             setattr(news, field, value)
+    if changes.get("show_hours") is not None:
+        hours = changes["show_hours"]
+        news.show_until = (
+            None
+            if hours == 0
+            else show_until_for(news.severity, hours, datetime.now(UTC))
+        )
 
     await session.commit()
     await session.refresh(news)
@@ -112,7 +124,19 @@ async def list_unread_news(
         .order_by(News.created_at.desc())
     )
     rows = (await session.scalars(statement)).all()
-    return [NewsResponse.model_validate(news) for news in rows]
+    now = datetime.now(UTC)
+    return [
+        NewsResponse.model_validate(news)
+        for news in rows
+        if is_visible(
+            severity=news.severity,
+            is_active=news.is_active,
+            created_at=news.created_at,
+            show_until=news.show_until,
+            user_created_at=getattr(user, "created_at", None),
+            now=now,
+        )
+    ]
 
 
 @user_router.post(

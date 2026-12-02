@@ -27,8 +27,10 @@ export interface MailProviderPreset {
 	steps: MailGuideStep[]
 	/** what the app password looks like at this provider */
 	passwordHint: string
-	/** a warning shown above the steps */
+	/** shown with the steps' explanations (e.g. no «app passwords» item) */
 	note?: string
+	/** said after a successful connection, not before (owner 2026-12-02) */
+	afterConnectNote?: string
 }
 
 // Wording checked against the providers' help pages on 2026-12-02:
@@ -67,7 +69,7 @@ export const MAIL_PROVIDERS: MailProviderPreset[] = [
 			},
 		],
 		passwordHint: '16 латинских букв',
-		note: 'Новый пароль Яндекса начинает работать через 2–3 часа. Если проверка не прошла сразу после создания — подождите и нажмите ещё раз.',
+		afterConnectNote: 'Если пароль только что создан, Яндекс иногда включает его не сразу — до 2–3 часов. Если письма не пойдут, проверьте подключение ещё раз позже.',
 	},
 	{
 		key: 'mailru',

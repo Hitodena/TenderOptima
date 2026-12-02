@@ -147,6 +147,8 @@ export interface NewsResponse {
 	module_name: string | null;
 	severity: NewsSeverity;
 	is_active: boolean;
+	/** shown until then; null — until switched off */
+	show_until?: string | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -160,6 +162,8 @@ export interface NewsCreate {
 	content: string;
 	module_name?: string | null;
 	severity: NewsSeverity;
+	/** hours to show; null — default (outage 24 h); 0 — until switched off */
+	show_hours?: number | null;
 }
 
 export interface NewsUpdate {
