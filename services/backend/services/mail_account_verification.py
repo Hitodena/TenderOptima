@@ -34,7 +34,10 @@ class MailAccountVerification:
 FailureReason = Literal["app_password_required", "auth_failed", "unreachable"]
 
 # Mail.ru says so outright when an ordinary mailbox password is sent
-_APP_PASSWORD_MARKERS = ("application password is required", "parol prilozheniya")
+_APP_PASSWORD_MARKERS = (
+    "application password is required",
+    "parol prilozheniya",
+)
 
 
 def classify_failure(exc: BaseException) -> FailureReason:
@@ -47,7 +50,16 @@ def classify_failure(exc: BaseException) -> FailureReason:
     # a server that hangs up mid-login (Gmail does) is a refusal, not a dead network
     if isinstance(exc, (smtplib.SMTPException, imaplib.IMAP4.error)):
         return "auth_failed"
-    if isinstance(exc, (socket.timeout, TimeoutError, ssl.SSLError, ConnectionError, socket.gaierror)):
+    if isinstance(
+        exc,
+        (
+            socket.timeout,
+            TimeoutError,
+            ssl.SSLError,
+            ConnectionError,
+            socket.gaierror,
+        ),
+    ):
         return "unreachable"
     if isinstance(exc, OSError):
         return "unreachable"
@@ -90,7 +102,9 @@ def _verify(
         smtp_available=smtp_available,
         imap_available=imap_available,
         last_error="; ".join(errors) or None,
-        reason=min(reasons, key=_REASON_ORDER.__getitem__) if reasons else None,
+        reason=min(reasons, key=_REASON_ORDER.__getitem__)
+        if reasons
+        else None,
     )
 
 

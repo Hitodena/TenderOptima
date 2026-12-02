@@ -31,7 +31,9 @@ YANDEX_IMAP = imaplib.IMAP4.error(
 YANDEX_SMTP = smtplib.SMTPAuthenticationError(
     535, b"5.7.8 Error: authentication failed: Invalid user or password!"
 )
-GMAIL_IMAP = imaplib.IMAP4.error("b'[AUTHENTICATIONFAILED] Invalid credentials (Failure)'")
+GMAIL_IMAP = imaplib.IMAP4.error(
+    "b'[AUTHENTICATIONFAILED] Invalid credentials (Failure)'"
+)
 
 
 @pytest.mark.parametrize(
@@ -42,7 +44,10 @@ GMAIL_IMAP = imaplib.IMAP4.error("b'[AUTHENTICATIONFAILED] Invalid credentials (
         (YANDEX_IMAP, "auth_failed"),
         (YANDEX_SMTP, "auth_failed"),
         (GMAIL_IMAP, "auth_failed"),
-        (smtplib.SMTPServerDisconnected("Connection unexpectedly closed"), "auth_failed"),
+        (
+            smtplib.SMTPServerDisconnected("Connection unexpectedly closed"),
+            "auth_failed",
+        ),
         (TimeoutError("timed out"), "unreachable"),
         (TimeoutError(), "unreachable"),
         (socket.gaierror(11001, "getaddrinfo failed"), "unreachable"),
