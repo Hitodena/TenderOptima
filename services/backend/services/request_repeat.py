@@ -9,6 +9,7 @@ current files again.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,25 @@ COPIED_FIELDS = (
     "email_message",
     "remind_enabled",
 )
+
+
+_COPY_SUFFIX_RE = re.compile(r"\s*\((\d+)\)\s*$")
+
+
+def copy_name(query: str, existing: list[str]) -> str:
+    """«Гофрокоробки» → «Гофрокоробки (1)», then (2), (3)…
+
+    Counted over the user's requests with the same name, so a copy of a
+    copy continues the numbers instead of making «(1) (1)».
+    """
+    base = _COPY_SUFFIX_RE.sub("", query).strip()
+    key = base.lower()
+    taken = 0
+    for name in existing:
+        match = _COPY_SUFFIX_RE.search(name)
+        if match and _COPY_SUFFIX_RE.sub("", name).strip().lower() == key:
+            taken = max(taken, int(match.group(1)))
+    return f"{base} ({taken + 1})"
 
 
 def repeat_fields(old: Any) -> dict[str, Any]:
@@ -66,9 +86,10 @@ async def repeat_request(
     session: AsyncSession, old: Request, user_id: Any
 ) -> Request:
     """Create the copy with its suppliers; returns the new request."""
-    new = await RequestDAO.create(
-        session, user_id=user_id, **repeat_fields(old)
-    )
+    fields = repeat_fields(old)
+    mine = await RequestDAO.get_all(session, user_id=user_id)
+    fields["query"] = copy_name(old.query, [r.query for r in mine])
+    new = await RequestDAO.create(session, user_id=user_id, **fields)
     old_rows = await RequestSupplierDAO.get_all(session, request_id=old.id)
     for row in repeat_supplier_rows(old_rows):
         await RequestSupplierDAO.create(session, request_id=new.id, **row)

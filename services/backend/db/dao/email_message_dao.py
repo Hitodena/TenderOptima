@@ -18,7 +18,7 @@ from backend.db.models import (
 )
 from backend.enums import EmailMessageDirection, TZAnalysisRunStatus
 from backend.schemas.thread import ThreadSummaryRow, is_thread_unread
-from backend.utils.email_content import NOT_DIALOGUE_KINDS
+from backend.utils.email_content import NOT_DIALOGUE_KINDS, MessageKind
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -427,6 +427,33 @@ class EmailMessageDAO(BaseDAO[EmailMessage]):
         return {row[0]: int(row[1]) for row in rows}
 
     @classmethod
+    async def _latest_colleague_replies(
+        cls,
+        session: AsyncSession,
+        request_id: uuid.UUID,
+    ) -> dict[uuid.UUID, EmailMessage]:
+        """Newest colleague reply per request-supplier (for «new» only)."""
+        stmt = (
+            select(cls.model)
+            .join(RequestSupplier)
+            .where(
+                RequestSupplier.request_id == request_id,
+                RequestSupplier.is_enabled.is_(True),
+                cls.model.direction == EmailMessageDirection.INCOMING.value,
+                cls.model.kind == MessageKind.COLLEAGUE_REPLY.value,
+            )
+            .distinct(cls.model.request_supplier_id)
+            .order_by(
+                cls.model.request_supplier_id,
+                cls.model.received_at.desc().nulls_last(),
+            )
+        )
+        rows = (await session.execute(stmt)).scalars().all()
+        return {
+            m.request_supplier_id: m for m in rows if m.request_supplier_id
+        }
+
+    @classmethod
     async def _outgoing_rs_ids_by_request(
         cls,
         session: AsyncSession,
@@ -517,6 +544,10 @@ class EmailMessageDAO(BaseDAO[EmailMessage]):
                 for message in latest_incoming
                 if message.request_supplier_id is not None
             }
+            # a colleague's answer to a forward is new mail for the buyer too
+            colleague_by_rs = await cls._latest_colleague_replies(
+                session, request_id
+            )
 
             summaries: list[ThreadSummaryRow] = []
             for message in latest_any:
@@ -527,10 +558,10 @@ class EmailMessageDAO(BaseDAO[EmailMessage]):
                 if rs is None:
                     continue
                 incoming_msg = incoming_by_rs.get(rs_id)
-                unread = (
-                    is_thread_unread(incoming_msg, rs.thread_read_at)
-                    if incoming_msg is not None
-                    else False
+                unread = any(
+                    is_thread_unread(msg, rs.thread_read_at)
+                    for msg in (incoming_msg, colleague_by_rs.get(rs_id))
+                    if msg is not None
                 )
                 try:
                     summaries.append(

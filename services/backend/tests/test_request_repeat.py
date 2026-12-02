@@ -98,3 +98,20 @@ def test_a_supplier_listed_twice_gets_one_letter() -> None:
 
 def test_no_suppliers_no_rows() -> None:
     assert repeat_supplier_rows([]) == []
+
+
+def test_copy_name_numbers_the_copies() -> None:
+    from backend.services.request_repeat import copy_name
+
+    assert copy_name("Гофрокоробки", ["Гофрокоробки"]) == "Гофрокоробки (1)"
+    assert (
+        copy_name("Гофрокоробки", ["Гофрокоробки", "Гофрокоробки (1)"])
+        == "Гофрокоробки (2)"
+    )
+    # a copy of a copy continues the numbers
+    assert (
+        copy_name("Гофрокоробки (2)", ["Гофрокоробки", "гофрокоробки (2)"])
+        == "Гофрокоробки (3)"
+    )
+    # another request with brackets in its name is not counted
+    assert copy_name("Плёнка", ["Плёнка 500 (7)"]) == "Плёнка (1)"

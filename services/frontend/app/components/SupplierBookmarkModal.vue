@@ -42,7 +42,8 @@
 						<UIcon name="i-lucide-database" class="w-10 h-10 opacity-20" />
 						<p class="text-sm">{{ search ? 'Ничего не найдено' : 'Базы поставщиков пусты' }}</p>
 					</div>
-					<div v-else class="space-y-3 max-h-112 overflow-y-auto pr-1">
+					<!-- p-0.5: the cards' borders must not sit on the scroll edge (cut off) -->
+					<div v-else class="space-y-3 max-h-112 overflow-y-auto p-0.5 pr-1.5">
 						<div
 							v-for="list in filteredLists"
 							:key="list.id"

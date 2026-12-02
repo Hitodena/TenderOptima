@@ -422,13 +422,14 @@ v-else-if="comparison.suppliers.length === 0"
 										Письмо остальным · {{ declineCandidatesCount }}
 									</UButton>
 								</div>
+								<!-- sort by any parameter, as on the phone: prices first -->
 								<div
-									v-if="priceRequirements.length"
-									class="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 border-b border-default bg-elevated/30"
+									v-if="sortableRequirements.length"
+									class="shrink-0 flex flex-wrap items-center gap-1.5 px-3 py-2 border-b border-default bg-elevated/30"
 								>
-									<span class="text-xs text-muted">Сортировка по цене:</span>
+									<span class="text-xs text-muted">Сортировка:</span>
 									<UButton
-										v-for="req in priceRequirements"
+										v-for="req in sortableRequirements"
 										:key="`sort-${req}`"
 										size="xs"
 										:variant="comparisonSortBy === req ? 'soft' : 'ghost'"
@@ -709,7 +710,25 @@ v-for="supplier in sortedComparisonSuppliers"
 														Снять выбор
 													</UButton>
 												</div>
-												<span v-else class="text-xs text-muted">—</span>
+												<!-- the others: the letter that another supplier was chosen -->
+												<span
+													v-else-if="declineStateOf(supplier.rs_id) === 'sent'"
+													class="inline-flex items-center gap-1 text-xs text-muted"
+												>
+													<UIcon name="i-lucide-mail-check" class="size-3.5" />
+													Письмо об отказе отправлено
+												</span>
+												<UButton
+													v-else-if="declineStateOf(supplier.rs_id) === 'can'"
+													size="xs"
+													color="neutral"
+													variant="outline"
+													leading-icon="i-lucide-mail"
+													@click="openDeclineModal(supplier.rs_id)"
+												>
+													Письмо об отказе
+												</UButton>
+												<span v-else class="text-xs text-muted" title="Поставщик не отвечал — письмо не нужно">—</span>
 											</td>
 										</tr>
 									</tfoot>
@@ -1344,6 +1363,7 @@ v-if="letterModalSupplier" v-model:open="letterModalOpen" :request-id="id"
 			:threads="threads"
 			:subscription="subscription"
 			:demo="isDemo"
+			:only-rs-id="declineOnlyRsId"
 			@sent="fetchThreads"
 		/>
 		<WinnerNotificationModal
@@ -1562,7 +1582,7 @@ const mobileMenuItems = computed(() => {
 		{ label: 'Поставщики запроса', icon: 'i-lucide-users', onSelect: () => { void navigateTo(`/requests/${id}`) } },
 		...(isDemo.value ? [] : [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest() } }]),
 		...(hasConfirmedWinner.value && declineCandidatesCount.value
-			? [{ label: `Письмо остальным · ${declineCandidatesCount.value}`, icon: 'i-lucide-mail', onSelect: () => { declineModalOpen.value = true } }]
+			? [{ label: `Письмо остальным · ${declineCandidatesCount.value}`, icon: 'i-lucide-mail', onSelect: () => { openDeclineModal() } }]
 			: []),
 	])
 	return groups
@@ -2248,6 +2268,11 @@ const priceRequirements = computed(() => {
 
 const STATUS_RANK: Record<string, number> = { met: 0, partial: 1, missing: 2 }
 
+const sortableRequirements = computed(() => {
+	const all = comparison.value?.requirements ?? []
+	return [...priceRequirements.value.filter((r) => all.includes(r)), ...all.filter((r) => !priceRequirements.value.includes(r))]
+})
+
 const sortedComparisonSuppliers = computed((): ComparisonSupplier[] => {
 	const list = comparison.value?.suppliers ?? []
 	const sortKey = comparisonSortBy.value
@@ -2307,8 +2332,18 @@ function onWinnerChanged() {
 
 // «Письмо остальным»: answered suppliers except the winner, not written to yet
 const declineModalOpen = ref(false)
-function openDeclineModal() {
+const declineOnlyRsId = ref<string | null>(null)
+/** from the top bar: everyone; from a column: that supplier */
+function openDeclineModal(rsId?: string | MouseEvent) {
+	declineOnlyRsId.value = typeof rsId === 'string' ? rsId : null
 	declineModalOpen.value = true
+}
+/** «Письмо об отказе» in a column: can send, sent, or nothing to send */
+function declineStateOf(rsId: string): 'can' | 'sent' | 'none' {
+	const th = threads.value.find((t) => t.rs_id === rsId)
+	if (!th || th.is_winner) return 'none'
+	if (th.decline_sent) return 'sent'
+	return th.message_count > 0 ? 'can' : 'none'
 }
 const declineCandidatesCount = computed(() =>
 	threads.value.filter((th) => !th.is_winner && th.message_count > 0 && !th.decline_sent).length,

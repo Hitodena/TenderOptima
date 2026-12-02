@@ -112,6 +112,8 @@ const props = defineProps<{
 	threads: ThreadSummary[]
 	subscription?: SubscriptionResponse | null
 	demo?: boolean
+	/** opened from one supplier's column: only that supplier is ticked */
+	onlyRsId?: string | null
 }>()
 
 const isOpen = defineModel<boolean>('open', { default: false })
@@ -194,7 +196,9 @@ watch(isOpen, async (open) => {
 	if (!open) return
 	error.value = ''
 	mode.value = 'same'
-	selectedIds.value = candidates.value.map((c) => c.rs_id)
+	selectedIds.value = props.onlyRsId && candidates.value.some((c) => c.rs_id === props.onlyRsId)
+		? [props.onlyRsId]
+		: candidates.value.map((c) => c.rs_id)
 	bodies.value = {}
 	commonBody.value = defaultBody('')
 	await ensureLoaded()

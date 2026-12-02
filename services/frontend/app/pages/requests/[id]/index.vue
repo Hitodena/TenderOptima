@@ -148,13 +148,13 @@ v-if="actionError" color="error" variant="soft" icon="i-lucide-circle-alert"
 						@click="toggleOnlySelected"
 					/>
 					<UButton
-						v-if="canManageMailingSelection && enabledCount > 0"
+						v-if="canManageMailingSelection"
 						size="sm"
 						variant="ghost"
-						color="neutral"
+						:color="enabledCount === 0 ? 'primary' : 'neutral'"
 						:disabled="updatingToggle"
-						label="Снять все"
-						@click="deselectAll"
+						:label="enabledCount === 0 ? 'Выбрать все' : 'Снять все'"
+						@click="enabledCount === 0 ? selectAll() : deselectAll()"
 					/>
 					<UButton
 						color="neutral"
@@ -301,11 +301,11 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 					<UButton
 						size="sm"
 						variant="ghost"
-						color="neutral"
-						:disabled="updatingToggle || enabledCount === 0"
-						@click="deselectAll"
+						:color="enabledCount === 0 ? 'primary' : 'neutral'"
+						:disabled="updatingToggle"
+						@click="enabledCount === 0 ? selectAll() : deselectAll()"
 					>
-						Снять все
+						{{ enabledCount === 0 ? 'Выбрать все' : 'Снять все' }}
 					</UButton>
 					<UButton
 						size="sm"
@@ -1118,6 +1118,8 @@ async function toggleAll(enabled: boolean) {
 }
 
 const deselectAll = () => toggleAll(false)
+// nothing selected: «Выбрать все» (the quota and the test plan limit still apply in toggleAll)
+const selectAll = () => toggleAll(true)
 
 const searching = ref(false)
 

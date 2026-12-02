@@ -222,17 +222,6 @@
 						<span class="truncate text-xs text-muted tabular-nums">{{ showMessageStats(req) ? compactStatsLabel(req) : '' }}</span>
 						<span class="text-right text-xs text-muted tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
 						<span class="relative z-10 flex justify-end">
-							<UTooltip text="Повторить запрос: те же письмо и поставщики">
-								<UButton
-									color="neutral"
-									variant="ghost"
-									size="xs"
-									icon="i-lucide-copy"
-									aria-label="Повторить запрос"
-									:loading="repeatingId === req.id"
-									@click.stop="repeatRequest(req)"
-								/>
-							</UTooltip>
 							<template v-if="req.status !== RequestStatus.CLOSED">
 								<UButton
 									:color="confirmCloseId === req.id ? 'warning' : 'neutral'"
@@ -416,15 +405,13 @@ const confirmCloseId = ref<string | null>(null)
 const closingId = ref<string | null>(null)
 let fetchGeneration = 0
 
-// phones: "12.11" this year, "12.11.25" otherwise
+// always with the year: «02.12.2026»
 function formatShortDate(value: string): string {
 	const d = new Date(value)
 	if (Number.isNaN(d.getTime())) return ''
 	const dd = String(d.getDate()).padStart(2, '0')
 	const mm = String(d.getMonth() + 1).padStart(2, '0')
-	return d.getFullYear() === new Date().getFullYear()
-		? `${dd}.${mm}`
-		: `${dd}.${mm}.${String(d.getFullYear()).slice(2)}`
+	return `${dd}.${mm}.${d.getFullYear()}`
 }
 
 // phones: "писем 3 · ответили 2" in one short line
