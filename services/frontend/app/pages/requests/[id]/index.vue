@@ -46,7 +46,7 @@
 					class="mt-0.5 shrink-0 rounded-full"
 				/>
 				<UButton
-					v-if="!request.is_demo"
+					v-if="canRepeat"
 					color="neutral"
 					variant="ghost"
 					size="lg"
@@ -89,7 +89,7 @@ to="/requests/history" variant="ghost" color="neutral" size="sm"
 
 <div class="flex shrink-0 items-center gap-2">
 				<UButton
-					v-if="!request.is_demo"
+					v-if="canRepeat"
 					color="neutral"
 					variant="outline"
 					size="lg"
@@ -944,6 +944,16 @@ function onStageUpdated(updated: RequestResponse) {
 }
 
 const { repeatingId, repeatRequest } = useRepeatRequest()
+// «Повторить запрос» only for a request that went out: before the first
+// letter there is nothing to repeat (owner 2026-12-02)
+const canRepeat = computed(() => {
+	const r = request.value
+	if (!r || r.is_demo) return false
+	return (r.supplier_messages_sent ?? 0) > 0
+		|| r.status === RequestStatus.QUEUED
+		|| r.status === RequestStatus.COMPLETED
+		|| r.status === RequestStatus.CLOSED
+})
 const requestStatusDotClass = computed(() => ({
 	success: 'bg-success',
 	warning: 'bg-warning',

@@ -22,9 +22,11 @@ _REGION_MAP: dict[str, int] = {
 }
 
 
-# the buyer's country → Yandex region and search type. A country is
-# searched as a region, not as a word in the query: «кварцевое стекло
-# беларусь» found any page that mentions Belarus (owner 2026-12-02)
+# the buyer's country → Yandex region and search type. The region alone
+# only ranks local sites higher and still brings sites of every country,
+# so the country also goes into the query once, as it did before
+# (owner 2026-12-02: «Беларусь» must give Belarusian suppliers). Earlier
+# the word went in twice (backend + parser) — now only here.
 _COUNTRIES: dict[str, tuple[int, str]] = {
     "беларусь": (149, "SEARCH_TYPE_BE"),
     "белоруссия": (149, "SEARCH_TYPE_BE"),
@@ -48,13 +50,13 @@ _DEFAULT_REGION = (149, "SEARCH_TYPE_BE")
 def resolve_search_region(region_name: str) -> tuple[int, str, bool]:
     """(Yandex region, search type, add the name to the query).
 
-    A country → its region, the query as typed. Anything else (a city)
-    keeps the old way: the name goes into the query, Belarus search.
+    A country → its region, and its name goes into the query once. A
+    city → the name into the query, Belarus search (as before).
     """
     key = " ".join((region_name or "").lower().replace("ё", "е").split())
     if key in _COUNTRIES:
         region_id, search_type = _COUNTRIES[key]
-        return region_id, search_type, False
+        return region_id, search_type, True
     return (*_DEFAULT_REGION, bool(key))
 
 

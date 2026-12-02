@@ -356,15 +356,17 @@ function pluralRu(n: number, one: string, few: string, many: string): string {
 }
 
 function mobileCardMenu(req: RequestResponse) {
+	const sent = (req.supplier_messages_sent ?? 0) > 0
+		|| req.status === RequestStatus.QUEUED
+		|| req.status === RequestStatus.COMPLETED
+		|| req.status === RequestStatus.CLOSED
 	const open = [{
 		label: 'Открыть',
 		icon: 'i-lucide-arrow-right',
 		onSelect: () => openRequest(req),
-	}, {
-		label: 'Повторить запрос',
-		icon: 'i-lucide-copy',
-		onSelect: () => { void repeatRequest(req) },
-	}]
+	}, ...(sent
+		? [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest(req) } }]
+		: [])]
 	if (req.status === RequestStatus.CLOSED) return [open]
 	return [open, [
 		{
