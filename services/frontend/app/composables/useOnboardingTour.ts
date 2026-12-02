@@ -59,6 +59,12 @@ export function useOnboardingTour() {
 	const state = useState<TourState>('onboarding-tour', load)
 	/** the overlay steps aside while the user works in a dialog it opened */
 	const paused = useState<boolean>('onboarding-tour-paused', () => false)
+	/** after the trial started at «Отправить запрос»: open the letter there */
+	const mailingFor = useState<string | null>('onboarding-mailing-for', () => null)
+
+	function requestMailing(requestId: string | null) {
+		mailingFor.value = requestId
+	}
 
 	const step = computed(() => (state.value.status === 'running' ? state.value.step : 0))
 	const isRunning = computed(() => state.value.status === 'running')
@@ -109,5 +115,7 @@ export function useOnboardingTour() {
 		goto,
 		finish,
 		isStepFor,
+		mailingFor,
+		requestMailing,
 	}
 }

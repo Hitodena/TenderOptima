@@ -890,6 +890,13 @@ function openMailing() {
 	showParamsModal.value = true
 }
 
+// the trial just started from «Отправить запрос»: go on to the letter
+watch(() => tour.mailingFor.value, (rid) => {
+	if (rid !== id) return
+	tour.requestMailing(null)
+	showParamsModal.value = true
+}, { immediate: true })
+
 // first finished search of a new account: walk through the onboarding tour
 watch(
 	() => [request.value?.status, loadingSuppliers.value, suppliers.value.length, subscription.value?.trial_state] as const,

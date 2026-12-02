@@ -150,6 +150,7 @@
 							:class="mainTab === 'comparison'
 								? 'bg-primary text-inverted shadow-sm'
 								: 'text-muted hover:bg-default hover:text-default'"
+							data-tour="comparison-tab"
 							@click="mainTab = 'comparison'"
 						>
 							{{ t('inbox.comparisonTab') }}
@@ -822,6 +823,7 @@ size="sm" variant="outline" leading-icon="i-lucide-download"
 									:aria-selected="mainTab === tab.value"
 									class="h-9 rounded-lg text-sm transition-colors"
 									:class="mainTab === tab.value ? 'bg-default font-semibold shadow-sm' : 'font-medium text-muted'"
+									:data-tour="tab.value === 'comparison' ? 'comparison-tab' : undefined"
 									@click="mainTab = tab.value"
 								>
 									{{ tab.label }}
@@ -2528,7 +2530,7 @@ function comparisonExplanationTooltip(
 	)
 }
 
-async function fetchAnalysis() {
+async function fetchAnalysis(opts: { silent?: boolean } = {}) {
 	if (!latestIncomingId.value) {
 		requirementMatches.value = []
 		previousMatchValues.value = {}
@@ -2536,7 +2538,8 @@ async function fetchAnalysis() {
 		analysisNotReady.value = false
 		return
 	}
-	loadingAnalysis.value = true
+	// a background refresh must not blink the panel
+	if (!opts.silent) loadingAnalysis.value = true
 	try {
 		const data = await get<EmailAnalysisResponse>(
 			`/responses/${latestIncomingId.value}/analysis`,
@@ -2925,8 +2928,8 @@ function followTourStep() {
 		if (mainTab.value !== 'thread') mainTab.value = 'thread'
 		// step 2 on a computer lights up the compliance panel
 		if (n === 2 && !isMobile.value) showParamsPanel.value = true
-	} else if (n === 5 && mainTab.value !== 'comparison') {
-		mainTab.value = 'comparison'
+	} else if (n === 5 && mainTab.value === 'comparison' && !comparison.value) {
+		// the buyer pressed «Сравнение» (the tour points at it)
 		void fetchComparison()
 	}
 }
@@ -2946,13 +2949,14 @@ watch(() => [tour.step.value, demoReplyArrived.value, selectedThread.value?.supp
 		if (tourHere.value && n === 3 && arrived && name && TOUR_SUPPLIER[3]?.includes(name)) tour.goto(4)
 	})
 
-// letters of the sample arrive in seconds: refresh fast while the tour waits
+// only while the tour waits for the supplier's answer (step 4), quietly;
+// the sample's analysis is ready-made, nothing else to wait for
 useIntervalFn(async () => {
-	if (!tourHere.value || ![2, 3, 4].includes(tour.step.value)) return
+	if (!tourHere.value || tour.step.value !== 4 || demoReplyArrived.value) return
 	await fetchThreads(true)
 	if (selectedRsId.value) {
 		await fetchMessages(selectedRsId.value, { silent: true })
-		await fetchAnalysis()
+		await fetchAnalysis({ silent: true })
 	}
 }, 3000)
 
@@ -2960,6 +2964,11 @@ async function onLetterSent() {
 	if (selectedRsId.value) await fetchMessages(selectedRsId.value, { silent: true })
 	if (tourHere.value && tour.step.value === 3) tour.goto(4)
 }
+
+// step 3: the buyer opens the ready letter with the highlighted button
+watch(letterModalOpen, (open) => {
+	if (open && tourHere.value && tour.step.value === 3) tour.paused.value = true
+})
 
 // the letter dialog closed without sending: bring the tour back
 watch(letterModalOpen, (open) => {

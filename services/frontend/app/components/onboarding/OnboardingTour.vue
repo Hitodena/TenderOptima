@@ -121,18 +121,18 @@ const STEPS: Record<number, TourStep> = {
 		waiting: 'Сервис читает письмо поставщика — несколько секунд…',
 		action: 'Дальше',
 	},
+	// no button: the buyer presses the highlighted «Запросить недостающие»
 	3: {
 		target: 'request-missing',
-		title: 'Не хватает данных? Письмо уже готово',
-		text: 'Сервис заметил, чего нет в предложении, и составил письмо поставщику. Откройте его и нажмите «Отправить» — в примере ответ придёт через 20 секунд.',
+		title: 'В предложении не хватает данных?',
+		text: 'Шаблон запроса уже составлен. Отправка в один клик — нажмите на подсвеченную кнопку.',
 		waiting: 'Сервис проверяет, чего не хватает в предложении…',
-		action: 'Открыть письмо',
 	},
 	4: {
 		target: 'latest-letter',
 		title: 'Поставщик ответил',
 		text: 'Сервис прочитал ответ и дополнил сравнение: недостающие сведения теперь на месте. Если поставщик что-то поменяет, это будет отмечено как «было …». Перечитывать переписку не нужно.',
-		waiting: 'Ждём ответа поставщика — обычно около 20 секунд…',
+		waiting: 'Письмо отправлено, ждём дополнение от поставщика…',
 		action: 'Дальше',
 	},
 	5: {
@@ -167,11 +167,20 @@ const TRIAL_STEP: TourStep = {
 	waiting: '',
 	action: `Начать ${TRIAL_DAYS} дней бесплатно`,
 }
-const current = computed<TourStep | null>(() =>
-	tour.step.value === TOUR_STEPS && tour.state.value.trialOnly
-		? TRIAL_STEP
-		: STEPS[tour.step.value] ?? null,
-)
+// step 5 first points at the «Сравнение» tab; the table once it is open
+const tableOpen = ref(false)
+const onComparisonTab = computed(() => tour.step.value === 5 && !tableOpen.value)
+const COMPARISON_TAB_STEP: TourStep = {
+	target: 'comparison-tab',
+	title: 'Все ответы в одной таблице',
+	text: 'Нажмите «Сравнение» — ответы всех поставщиков соберутся в одну таблицу.',
+	waiting: '',
+}
+const current = computed<TourStep | null>(() => {
+	if (tour.step.value === TOUR_STEPS && tour.state.value.trialOnly) return TRIAL_STEP
+	if (onComparisonTab.value) return COMPARISON_TAB_STEP
+	return STEPS[tour.step.value] ?? null
+})
 
 // a step that waits for the page (a letter, the analysis) offers a way on
 // after WAIT_LIMIT_MS instead of hanging (owner 2026-12-02)
@@ -207,6 +216,7 @@ const onTourPage = computed(() => tour.step.value === 6 || route.path === tourPa
 const targetKey = computed(() => {
 	const c = current.value
 	if (!c?.target) return null
+	if (onComparisonTab.value) return 'comparison-tab'
 	return isMobile.value && c.mobileTarget ? c.mobileTarget : c.target
 })
 
@@ -269,6 +279,9 @@ function findTarget(): HTMLElement | null {
 let scrolledFor = ''
 function measure() {
 	if (typeof window === 'undefined') return
+	// is the comparison table on screen (step 5)?
+	tableOpen.value = Array.from(document.querySelectorAll<HTMLElement>('[data-tour="comparison"]'))
+		.some((el) => el.getBoundingClientRect().width > 0)
 	isMobile.value = window.innerWidth < 768
 	if (!tour.isRunning.value || !onTourPage.value || tour.paused.value) {
 		rect.value = null
@@ -351,8 +364,10 @@ async function startTrial() {
 			await ensureLoaded()
 		}
 		const source = tour.state.value.sourceRequestId
+		// the trial was asked at «Отправить запрос»: carry on with the letter
+		tour.requestMailing(source)
 		tour.finish()
-		if (source) await router.push(`/requests/${source}`)
+		if (source && route.path !== `/requests/${source}`) await router.push(`/requests/${source}`)
 	} catch {
 		error.value = 'Не получилось начать пробный период. Попробуйте ещё раз.'
 	} finally {
