@@ -81,7 +81,7 @@
 		</template>
 		<template #footer>
 			<div :class="EMAIL_LETTER_MODAL_FOOTER_CLASS">
-				<UButton color="neutral" variant="ghost" @click="isOpen = false">Отменить</UButton>
+				<UButton color="neutral" variant="ghost" @click="close">Отменить</UButton>
 				<UButton
 					v-if="candidates.length"
 					leading-icon="i-lucide-send"
@@ -164,6 +164,10 @@ function defaultBody(signature: string): string {
 
 С уважением,`
 	return signature.trim() ? `${text}\n${signature.trim()}` : text
+}
+
+function close() {
+	isOpen.value = false
 }
 
 function toggleOne(rsId: string, on: boolean) {

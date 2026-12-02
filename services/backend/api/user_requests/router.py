@@ -32,7 +32,9 @@ from backend.api.subscriptions.enforcement import (
 )
 from backend.api.user_requests.schemas import (
     Attachment,
+    ImportedPositionResponse,
     LaunchMailingResponse,
+    PositionsImportResponse,
     ReminderStateResponse,
     RequestCloseResponse,
     RequestCreate,
@@ -67,6 +69,11 @@ from backend.utils.comparison_price import merge_multi_position_price_params
 from backend.utils.email_utils import (
     build_request_email_body,
     refresh_request_email_body,
+)
+from backend.utils.positions_import import (
+    PositionsImportError,
+    positions_from_csv,
+    positions_from_xlsx,
 )
 from backend.utils.reminder import (
     REMINDER_AFTER_WORKING_DAYS,
@@ -865,3 +872,56 @@ def attachments_total_size(paths: list[str]) -> int:
         except OSError:
             continue
     return total
+
+
+@router.post(
+    "/positions/import",
+    response_model=PositionsImportResponse,
+    summary="Read positions (name · quantity · unit) from the buyer's Excel",
+)
+async def import_positions(
+    file: UploadFile,
+    current_user: Annotated[User, Depends(get_current_user)],
+    config: Annotated[Config, Depends(get_config_instance)],
+) -> PositionsImportResponse:
+    """Proposes rows for the request form; nothing is stored."""
+    name = (file.filename or "").lower()
+    if name.endswith(".xls"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Старый формат .xls: сохраните файл как .xlsx",
+        )
+    if not name.endswith((".xlsx", ".csv")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Нужен файл Excel (.xlsx) или CSV",
+        )
+    data = await file.read()
+    if len(data) > config.max_upload_size:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Файл слишком большой",
+        )
+    try:
+        parsed = await run_in_threadpool(
+            positions_from_csv
+            if name.endswith(".csv")
+            else positions_from_xlsx,
+            data,
+        )
+    except PositionsImportError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    logger.info(
+        "Positions imported",
+        user_id=str(current_user.id),
+        rows=len(parsed.positions),
+    )
+    return PositionsImportResponse(
+        sheet=parsed.sheet,
+        positions=[
+            ImportedPositionResponse(**vars(p)) for p in parsed.positions
+        ],
+        warnings=parsed.warnings,
+    )

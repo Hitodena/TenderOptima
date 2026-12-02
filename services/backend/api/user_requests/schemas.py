@@ -471,3 +471,19 @@ class RequestHistoryPageResponse(BaseModel):
     size: int = Field(ge=1, le=100)
     has_more: bool
     group: RequestHistoryGroup
+
+
+class ImportedPositionResponse(BaseModel):
+    """One row of the buyer's Excel, to check before it goes into the letter."""
+
+    row: int
+    name: str
+    quantity: float | None = None
+    unit: str | None = None
+    details: str | None = None
+
+
+class PositionsImportResponse(BaseModel):
+    sheet: str
+    positions: list[ImportedPositionResponse]
+    warnings: list[str] = []

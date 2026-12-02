@@ -41,6 +41,12 @@
                         </button>
                     </UTooltip>
                 </div>
+                <RequestsPositionsImport
+                    :max-positions="MAX_POSITIONS"
+                    class="-mt-3"
+                    @positions="onImportedPositions"
+                    @file="onImportedFile"
+                />
 
                 <UFormField label="Тема письма" :required="false">
                     <UInput
@@ -422,6 +428,7 @@ import {
     EMAIL_LETTER_MODAL_UI,
 } from "#shared/constants/emailModal"
 import { getApiErrorDetail } from "#shared/utils/apiError"
+import { positionTitleKey } from "#shared/utils/positionTitle"
 import { pluralizeSuppliersDative } from "#shared/utils/textFormat"
 import { emailQuotaBlockMessage, emailQuotaRemaining, effectiveEmailLimit } from "#shared/utils/subscriptionAccess"
 import { useMediaQuery } from "@vueuse/core"
@@ -608,6 +615,31 @@ function positionPlaceholder(idx: number): string {
         "Гофрокоробки, размеры, характеристики...",
     ]
     return samples[idx] ?? `Опишите позицию ${idx + 1}...`
+}
+
+// «Позиции из Excel»: the checked rows become the positions of the letter
+function onImportedPositions(texts: string[]) {
+    if (texts.length === 1) {
+        multiPosition.value = false
+        form.description = texts[0] ?? ""
+        return
+    }
+    multiPosition.value = true
+    form.positionDescriptions = texts
+    errors.positions = texts.map(() => "")
+    errors.description = ""
+}
+
+// too many positions: the file goes with the letter, prices compared in total
+async function onImportedFile(file: File, description: string) {
+    multiPosition.value = false
+    const current = form.description.trim()
+    form.description = current ? `${current}\n\n${description}` : description
+    handleFilesUpdate([...filesToUpload.value, file])
+    // a list of goods has no one «price per unit»: compare the totals only
+    // (after the switch watcher has put its default parameters)
+    await nextTick()
+    form.labels = form.labels.filter((label) => label !== "Цена за единицу без НДС")
 }
 
 function addPosition() {
@@ -842,6 +874,15 @@ function validate() {
             filledIdx.push(idx)
             if (value.length < POSITION_MIN_LEN) {
                 errors.positions[idx] = `Минимум ${POSITION_MIN_LEN} символа`
+                ok = false
+                return
+            }
+            // the comparison names a row by the first words: equal starts merge
+            const twin = filledIdx.slice(0, -1).find((other) =>
+                positionTitleKey(form.positionDescriptions[other] ?? "") === positionTitleKey(value),
+            )
+            if (twin !== undefined) {
+                errors.positions[idx] = `Начинается так же, как позиция ${twin + 1} — в сравнении строки сольются. Измените начало первой строки.`
                 ok = false
             }
         })

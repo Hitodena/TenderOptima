@@ -417,7 +417,7 @@ v-else-if="comparison.suppliers.length === 0"
 										variant="soft"
 										leading-icon="i-lucide-mail"
 										class="ml-auto"
-										@click="declineModalOpen = true"
+										@click="openDeclineModal"
 									>
 										Письмо остальным · {{ declineCandidatesCount }}
 									</UButton>
@@ -2287,6 +2287,9 @@ function onWinnerChanged() {
 
 // «Письмо остальным»: answered suppliers except the winner, not written to yet
 const declineModalOpen = ref(false)
+function openDeclineModal() {
+	declineModalOpen.value = true
+}
 const declineCandidatesCount = computed(() =>
 	threads.value.filter((th) => !th.is_winner && th.message_count > 0 && !th.decline_sent).length,
 )
