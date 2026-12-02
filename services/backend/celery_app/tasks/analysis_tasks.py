@@ -27,6 +27,7 @@ from backend.services.analysis.tz import (
     extract_tz_from_file,
 )
 from backend.services.extraction.router import UnsupportedFileTypeError
+from backend.utils.ai_failure_log import log_ai_failure
 from backend.utils.ocr import OcrNotAvailableError
 from backend.utils.page_count import count_pages_in_file, count_pages_in_files
 from backend.utils.requirements_struct import (
@@ -928,6 +929,9 @@ async def run_email_analysis(self, message_id: str) -> dict:
             message_id=message_id,
             error=str(exc),
         )
+        await log_ai_failure(
+            "Email analysis failed", f"message_id={message_id}", str(exc)
+        )
         async with db_manager.session() as session:
             row = await ResponseAnalysisDAO.get_by_response_id(session, mid)
             if row:
@@ -942,6 +946,11 @@ async def run_email_analysis(self, message_id: str) -> dict:
             "Email analysis unexpected failure",
             message_id=message_id,
             error=str(exc),
+        )
+        await log_ai_failure(
+            "Email analysis failed",
+            f"message_id={message_id}",
+            f"{type(exc).__name__}: {exc}",
         )
         async with db_manager.session() as session:
             row = await ResponseAnalysisDAO.get_by_response_id(session, mid)

@@ -281,7 +281,6 @@ v-else-if="sortedThreads.length === 0"
 									>
 										{{ thread.supplier.company_name }}
 									</p>
-									<UBadge v-if="isDemo" color="warning" variant="subtle" size="sm" class="shrink-0">Пример ответа</UBadge>
 									<span class="ml-auto text-[11px] text-dimmed whitespace-nowrap shrink-0 tabular-nums">
 										{{ thread.last_message?.received_at
 											? formatDateShort(thread.last_message.received_at)

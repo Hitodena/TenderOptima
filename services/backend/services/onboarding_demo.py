@@ -1,10 +1,11 @@
 """Sample request of the onboarding tour.
 
 A new user sees real search results, then a sample request built from the
-same query: six fictional suppliers ("Поставщик А" … "Поставщик Е") and their
-letters. The letters are written here from templates; everything after that
-is the real service — the same feed, the same AI analysis, the same
-comparison table. Nothing is sent outside and nothing counts towards limits:
+same query: six fictional suppliers with ordinary company names and their
+letters. The letters and their analysis are written here from templates
+(owner 2026-12-02: the tour must not wait for the model or fail with it);
+everything after that is the real service — the same feed and comparison
+table, and the buyer may still re-run the analysis by hand. Nothing is sent outside and nothing counts towards limits:
 the request is marked ``is_demo``.
 
 Supplier roles (stored in ``Supplier.comments`` as ``demo:<role>``):
@@ -63,14 +64,123 @@ class DemoSupplier:
     contact: str
 
 
+# ordinary-sounding names: «Поставщик А/Б/В» looked unserious (owner
+# 2026-12-02); fictional, the addresses stay on example.com
 DEMO_SUPPLIERS = [
-    DemoSupplier("full", "Поставщик А", "sales", "Ирина, отдел продаж"),
-    DemoSupplier("gaps", "Поставщик Б", "info", "Алексей, менеджер"),
-    DemoSupplier("pricey", "Поставщик В", "opt", "Отдел оптовых продаж"),
-    DemoSupplier("auto", "Поставщик Г", "office", ""),
-    DemoSupplier("refusal", "Поставщик Д", "zakaz", "Сергей"),
-    DemoSupplier("silent", "Поставщик Е", "mail", ""),
+    DemoSupplier("full", "ООО «ТехноСнаб»", "sales", "Ирина, отдел продаж"),
+    DemoSupplier("gaps", "ООО «ПромКомплект»", "info", "Алексей, менеджер"),
+    DemoSupplier("pricey", "ТД «Северный»", "opt", "Отдел оптовых продаж"),
+    DemoSupplier("auto", "ООО «Регион-Поставка»", "office", ""),
+    DemoSupplier("refusal", "ООО «Альфа Трейд»", "zakaz", "Сергей"),
+    DemoSupplier("silent", "ООО «МаркетСнаб»", "mail", ""),
 ]
+
+# what the analysis says about each sample letter: requirement → (value,
+# number, status); the tour shows it at once, no model involved
+_M, _MISS, _NF = "met", "missing", "not_found"
+_FIRST_ANALYSIS: dict[str, list[tuple[str, str | None, float | None, str]]] = {
+    "full": [
+        ("Цена за единицу без НДС", "98,50 руб.", 98.5, _M),
+        ("Общая стоимость без НДС", "9 850,00 руб.", 9850.0, _M),
+        ("Сроки поставки", "3 рабочих дня с момента оплаты", None, _M),
+        ("Условия оплаты", "50 % предоплата, 50 % по факту", None, _M),
+        (
+            "Условия поставки",
+            "доставка до склада за счёт поставщика",
+            None,
+            _M,
+        ),
+        ("Гарантия", "12 месяцев", None, _M),
+    ],
+    "gaps": [
+        ("Цена за единицу без НДС", "94,00 руб.", 94.0, _M),
+        ("Общая стоимость без НДС", "9 400,00 руб.", 9400.0, _M),
+        ("Сроки поставки", None, None, _MISS),
+        ("Условия оплаты", "100 % предоплата", None, _M),
+        ("Условия поставки", "самовывоз или ТК за счёт покупателя", None, _M),
+        ("Гарантия", None, None, _MISS),
+    ],
+    "pricey": [
+        ("Цена за единицу без НДС", "104,20 руб.", 104.2, _M),
+        ("Общая стоимость без НДС", "10 420,00 руб.", 10420.0, _M),
+        ("Сроки поставки", "7 рабочих дней", None, _M),
+        ("Условия оплаты", "отсрочка 14 дней", None, _M),
+        ("Условия поставки", "доставка включена в стоимость", None, _M),
+        ("Гарантия", "24 месяца", None, _M),
+    ],
+    "refusal": [
+        (req, None, None, _NF)
+        for req in (
+            "Цена за единицу без НДС",
+            "Общая стоимость без НДС",
+            "Сроки поставки",
+            "Условия оплаты",
+            "Условия поставки",
+            "Гарантия",
+        )
+    ],
+}
+# after «Запросить недостающее» the «gaps» supplier fills the two gaps
+_FOLLOW_UP_ANALYSIS = {
+    "gaps": [
+        ("Цена за единицу без НДС", "94,00 руб.", 94.0, _M),
+        ("Общая стоимость без НДС", "9 400,00 руб.", 9400.0, _M),
+        ("Сроки поставки", "5 рабочих дней, 60 ед. на складе", None, _M),
+        ("Условия оплаты", "100 % предоплата", None, _M),
+        ("Условия поставки", "самовывоз или ТК за счёт покупателя", None, _M),
+        ("Гарантия", "12 месяцев", None, _M),
+    ],
+}
+_MISSING_EXPLANATION = "В письме не указано"
+_REFUSAL_EXPLANATION = "Поставщик отказался: позиции нет в наличии"
+
+
+def demo_analysis(role: str, *, follow_up: bool = False) -> dict | None:
+    """The ready analysis of a sample letter (EmailAnalysisResult JSON)."""
+    rows = (
+        _FOLLOW_UP_ANALYSIS.get(role) or _FIRST_ANALYSIS.get(role)
+        if follow_up
+        else _FIRST_ANALYSIS.get(role)
+    )
+    if rows is None:
+        return None
+    matches = []
+    for requirement, value, number, status in rows:
+        explanation = None
+        if status == _MISS:
+            explanation = _MISSING_EXPLANATION
+        elif status == _NF:
+            explanation = _REFUSAL_EXPLANATION
+        matches.append(
+            {
+                "requirement": requirement,
+                "offer_value": value,
+                "numeric_value": number,
+                "currency": "RUB" if number is not None else None,
+                "explanation": explanation,
+                "status": status,
+            }
+        )
+    return {
+        "parameters": {r: v for r, v, _, _ in rows if v is not None},
+        "matches": matches,
+    }
+
+
+def _ready_analysis(message_id: uuid.UUID, role: str, *, follow_up: bool):
+    """A ResponseAnalysis row with the ready result, or None."""
+    from backend.db.models import ResponseAnalysis
+    from backend.enums import TZAnalysisRunStatus
+
+    result = demo_analysis(role, follow_up=follow_up)
+    if result is None:
+        return None
+    return ResponseAnalysis(
+        response_id=message_id,
+        llm_model="demo",
+        raw_llm_response=result,
+        status=TZAnalysisRunStatus.ACTIVE.value,
+    )
 
 
 def _letter(role: str, product: str, contact: str) -> str | None:
@@ -265,7 +375,10 @@ async def create_demo_request(
         )
         session.add(incoming)
         await session.flush()
-        if spec.role != "auto":
+        ready = _ready_analysis(incoming.id, spec.role, follow_up=False)
+        if ready is not None:
+            session.add(ready)
+        elif spec.role != "auto":
             to_analyze.append(incoming.id)
 
     await session.commit()
@@ -361,10 +474,14 @@ async def deliver_due_follow_ups(
         .where(RequestSupplier.request_id == request.id)
         .options(
             selectinload(RequestSupplier.supplier),
-            selectinload(RequestSupplier.email_messages),
+            selectinload(RequestSupplier.email_messages).selectinload(
+                EmailMessage.analysis
+            ),
         )
     )
     rows = list((await session.execute(stmt)).scalars().all())
+    if await _backfill_ready_analysis(session, rows):
+        await session.commit()
     now = datetime.now(UTC)
     delivered: list[EmailMessage] = []
     for rs in rows:
@@ -387,6 +504,10 @@ async def deliver_due_follow_ups(
             from_email=rs.sent_to_email,
         )
         session.add(message)
+        await session.flush()
+        ready = _ready_analysis(message.id, role or "", follow_up=True)
+        if ready is not None:
+            session.add(ready)
         rs.sent_status = RequestSupplierStatus.REPLIED.value
         delivered.append(message)
     if delivered:
@@ -399,3 +520,42 @@ async def deliver_due_follow_ups(
             count=len(delivered),
         )
     return delivered
+
+
+async def _backfill_ready_analysis(
+    session: AsyncSession, rows: list[RequestSupplier]
+) -> bool:
+    """Samples made before the ready analysis existed (or whose analysis
+    failed with the model) get it now. Returns True if anything changed."""
+    from backend.enums import TZAnalysisRunStatus
+
+    changed = False
+    for rs in rows:
+        role = demo_role(rs.supplier) or ""
+        incoming = sorted(
+            (
+                m
+                for m in rs.email_messages
+                if m.direction == EmailMessageDirection.INCOMING.value
+                and m.kind is None
+            ),
+            key=lambda m: m.received_at or datetime.min.replace(tzinfo=UTC),
+        )
+        for index, message in enumerate(incoming):
+            result = demo_analysis(role, follow_up=index > 0)
+            if result is None:
+                continue
+            current = message.analysis
+            if current is None:
+                ready = _ready_analysis(message.id, role, follow_up=index > 0)
+                if ready is not None:
+                    session.add(ready)
+                    changed = True
+            elif current.status != TZAnalysisRunStatus.ACTIVE.value or (
+                not current.raw_llm_response
+            ):
+                current.raw_llm_response = result
+                current.llm_model = "demo"
+                current.status = TZAnalysisRunStatus.ACTIVE.value
+                changed = True
+    return changed

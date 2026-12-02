@@ -70,6 +70,13 @@ async def rate_relevance(
         )
     except Exception as exc:  # noqa: BLE001 — marks are optional
         logger.warning("Relevance rating failed", error=str(exc))
+        from backend.utils.ai_failure_log import log_ai_failure
+
+        await log_ai_failure(
+            "Relevance rating failed",
+            f"query={query[:100]}",
+            f"{type(exc).__name__}: {exc}",
+        )
         return {}
     marks = parse_marks(answer, len(rows))
     logger.info(

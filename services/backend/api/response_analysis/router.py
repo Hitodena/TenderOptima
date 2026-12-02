@@ -23,6 +23,7 @@ from backend.services.analysis.email_queue import (
     queue_email_analysis,
     request_has_requirements,
 )
+from backend.services.onboarding_demo import deliver_due_follow_ups
 from backend.utils.comparison_price import (
     apply_delivery_total_to_matches,
     is_price_requirement,
@@ -148,6 +149,15 @@ async def analyze_response(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="В запросе нет обязательных параметров — сравнивать нечего",
         )
+
+    if request.is_demo:
+        # the sample's analysis is ready-made: no model, never fails
+        await deliver_due_follow_ups(session, request)
+        ready = await ResponseAnalysisDAO.get_by_response_id(
+            session, message_id
+        )
+        if ready and ready.status == TZAnalysisRunStatus.ACTIVE.value:
+            return _analysis_to_response(message_id, ready)
 
     existing = await ResponseAnalysisDAO.get_by_response_id(
         session, message_id

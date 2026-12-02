@@ -45,6 +45,14 @@
 							<UIcon name="i-lucide-loader" class="size-4 animate-spin text-primary" />
 							{{ current.waiting }}
 						</p>
+						<!-- never hang: after a while the buyer can move on -->
+						<div v-if="waitingTooLong" class="space-y-2">
+							<p class="text-sm text-muted">Дольше обычного. Можно перейти к следующему шагу или закончить обучение.</p>
+							<div class="flex gap-2">
+								<UButton size="sm" label="Следующий шаг" @click="skipStep" />
+								<UButton size="sm" color="neutral" variant="ghost" label="Закончить" @click="exitOpen = true" />
+							</div>
+						</div>
 					</template>
 					<p v-if="error" class="text-sm text-error">{{ error }}</p>
 				</div>
@@ -53,7 +61,7 @@
 			<!-- away from its page: a small way back instead of blocking the app -->
 			<div v-else-if="!onTourPage" class="fixed bottom-20 right-4 z-[85] flex items-center gap-2 rounded-full bg-primary py-2 pl-4 pr-2 text-sm text-white shadow-lg lg:bottom-6">
 				<NuxtLink :to="tourPath" class="font-medium hover:underline">Продолжить обучение · {{ tour.step.value }}/{{ TOUR_STEPS }}</NuxtLink>
-				<button type="button" class="grid size-7 place-items-center rounded-full hover:bg-slate-700" aria-label="Выйти из обучения" @click="exitOpen = true">
+				<button type="button" class="grid size-7 place-items-center rounded-full hover:bg-white/20" aria-label="Выйти из обучения" @click="exitOpen = true">
 					<UIcon name="i-lucide-x" class="size-4" />
 				</button>
 			</div>
@@ -151,6 +159,25 @@ const error = ref('')
 const exitOpen = ref(false)
 
 const current = computed<TourStep | null>(() => STEPS[tour.step.value] ?? null)
+
+// a step that waits for the page (a letter, the analysis) offers a way on
+// after WAIT_LIMIT_MS instead of hanging (owner 2026-12-02)
+const WAIT_LIMIT_MS = 45_000
+const waitingTooLong = ref(false)
+let waitTimer: ReturnType<typeof setTimeout> | null = null
+const isWaiting = computed(() => Boolean(current.value && current.value.target && !rect.value))
+watch([isWaiting, () => tour.step.value], ([waiting]) => {
+	if (waitTimer) clearTimeout(waitTimer)
+	waitTimer = null
+	waitingTooLong.value = false
+	if (waiting) waitTimer = setTimeout(() => { waitingTooLong.value = true }, WAIT_LIMIT_MS)
+}, { immediate: true })
+onBeforeUnmount(() => { if (waitTimer) clearTimeout(waitTimer) })
+function skipStep() {
+	const next = tour.step.value + 1
+	if (next > TOUR_STEPS) tour.finish()
+	else tour.goto(next)
+}
 const progress = computed(() => Math.round((tour.step.value / TOUR_STEPS) * 100))
 
 const tourPath = computed(() => {
