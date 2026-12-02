@@ -127,6 +127,7 @@ async def _create_account(
                 ),
                 "smtp_available": result.smtp_available,
                 "imap_available": result.imap_available,
+                "reason": result.reason,
             },
         )
 
@@ -263,6 +264,7 @@ async def update_admin_mail_account(
                 ),
                 "smtp_available": result.smtp_available,
                 "imap_available": result.imap_available,
+                "reason": result.reason,
             },
         )
 

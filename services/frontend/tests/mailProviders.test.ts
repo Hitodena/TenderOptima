@@ -32,7 +32,11 @@ describe('MAIL_PROVIDERS', () => {
 			assert.ok(p.imapHost.startsWith('imap.'), p.key)
 			assert.equal(p.smtpPort, 465, p.key)
 			assert.equal(p.imapPort, 993, p.key)
-			assert.equal(p.steps.length, 3, p.key)
+			assert.ok(p.prepare, p.key)
+			assert.ok(p.passwordHint, p.key)
+			assert.ok(p.steps.length >= 2, p.key)
+			// the first step opens the provider's app-password page
+			assert.ok(p.steps[0]!.url?.startsWith('https://'), p.key)
 		}
 	})
 
@@ -41,5 +45,20 @@ describe('MAIL_PROVIDERS', () => {
 		assert.ok(other)
 		assert.equal(other.smtpHost, '')
 		assert.equal(other.imapHost, '')
+	})
+
+	it('links only to the providers\' own sites', () => {
+		const own = { yandex: /\.yandex\.ru$/, mailru: /\.mail\.ru$/, gmail: /\.google\.com$/, other: /^$/ }
+		for (const p of MAIL_PROVIDERS) {
+			for (const s of [p.prepare, ...p.steps]) {
+				if (!s?.url) continue
+				assert.match(new URL(s.url).hostname, own[p.key], `${p.key}: ${s.url}`)
+			}
+		}
+	})
+
+	it('warns about the Yandex delay and Google limits', () => {
+		assert.match(MAIL_PROVIDERS.find((p) => p.key === 'yandex')!.note ?? '', /2–3 часа/)
+		assert.match(MAIL_PROVIDERS.find((p) => p.key === 'gmail')!.note ?? '', /рабочих/)
 	})
 })
