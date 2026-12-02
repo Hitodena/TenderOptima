@@ -61,15 +61,21 @@
 						@blur="guessProvider"
 					/>
 				</UFormField>
-				<div class="rounded-xl bg-elevated/50 p-3">
-					<p class="mb-1 text-sm font-semibold">{{ t('profile.mailAppPasswordTitle') }}</p>
-					<ol class="list-decimal space-y-0.5 pl-5 text-sm text-muted">
-						<li v-for="s in currentProvider.steps" :key="s">{{ s }}</li>
-					</ol>
-				</div>
-				<UFormField :label="t('profile.mailAppPasswordLabel')">
+				<MailAppPasswordGuide :provider="currentProvider" />
+				<UFormField
+					:label="t('profile.mailAppPasswordLabel')"
+					:hint="currentProvider.passwordHint"
+				>
 					<UInput id="welcome-password" v-model="mail.password" type="password" autocomplete="new-password" size="xl" class="w-full" />
 				</UFormField>
+				<UAlert
+					v-if="passwordLooksOrdinary"
+					color="warning"
+					variant="soft"
+					icon="i-lucide-triangle-alert"
+					:title="t('profile.mailOrdinaryTitle')"
+					:description="t('profile.mailOrdinaryText').replace('{hint}', currentProvider.passwordHint)"
+				/>
 				<div v-if="provider === 'other' || serversOpen" class="grid grid-cols-2 gap-3">
 					<UFormField label="SMTP host"><UInput v-model="mail.smtp_host" class="w-full" placeholder="smtp.example.com" /></UFormField>
 					<UFormField label="SMTP port"><UInput v-model="mail.smtp_port" inputmode="numeric" class="w-full" /></UFormField>
@@ -79,7 +85,7 @@
 				<button v-else type="button" class="text-left text-sm font-medium text-primary" @click="serversOpen = true">
 					{{ t('profile.mailServersFilled').replace('{smtp}', mail.smtp_host).replace('{imap}', mail.imap_host) }}
 				</button>
-				<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="mailError" />
+				<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :title="mailError.title" :description="mailError.text" />
 				<p class="text-xs text-muted">{{ t('welcome.mailSafe') }}</p>
 				<div class="space-y-2">
 					<UButton block size="xl" :loading="savingMail" @click="connectMail">{{ t('welcome.connect') }}</UButton>
@@ -118,6 +124,13 @@
 import type { MailAccountCreate, UserResponse } from '#shared/types'
 import { MAIL_PROVIDERS, providerForEmail, type MailProviderPreset } from '#shared/constants/mailProviders'
 import { getApiErrorDetail } from '#shared/utils/apiError'
+import {
+	cleanAppPassword,
+	looksLikeOrdinaryPassword,
+	mailFailureMessage,
+	mailFailureReason,
+	type MailFailureMessage,
+} from '#shared/utils/mailConnect'
 import { t } from '~/constants/translations'
 
 definePageMeta({ layout: 'default' })
@@ -139,7 +152,8 @@ const serversOpen = ref(false)
 const mail = reactive({ email: '', password: '', smtp_host: '', smtp_port: '465', imap_host: '', imap_port: '993' })
 const currentProvider = computed(() => MAIL_PROVIDERS.find((p) => p.key === provider.value) ?? MAIL_PROVIDERS[0]!)
 const savingMail = ref(false)
-const mailError = ref<string | null>(null)
+const mailError = ref<MailFailureMessage | null>(null)
+const passwordLooksOrdinary = computed(() => looksLikeOrdinaryPassword(mail.password, provider.value))
 const mailConnected = ref(false)
 const connectedEmail = ref('')
 
@@ -163,12 +177,13 @@ function guessProvider() {
 async function connectMail() {
 	const smtpPort = Number(mail.smtp_port)
 	const imapPort = Number(mail.imap_port)
-	if (!mail.email.trim() || !mail.password) {
-		mailError.value = t('welcome.mailMissing')
+	const password = cleanAppPassword(mail.password)
+	if (!mail.email.trim() || !password) {
+		mailError.value = { title: t('welcome.mailMissing'), text: '' }
 		return
 	}
 	if (!Number.isInteger(smtpPort) || !Number.isInteger(imapPort)) {
-		mailError.value = t('profile.invalidMailPort')
+		mailError.value = { title: t('profile.invalidMailPort'), text: '' }
 		return
 	}
 	savingMail.value = true
@@ -176,7 +191,7 @@ async function connectMail() {
 	try {
 		const payload: MailAccountCreate = {
 			email: mail.email.trim(),
-			password: mail.password,
+			password,
 			smtp_host: mail.smtp_host.trim(),
 			smtp_port: smtpPort,
 			imap_host: mail.imap_host.trim(),
@@ -188,16 +203,19 @@ async function connectMail() {
 		mail.password = ''
 		step.value = 3
 	} catch (e: unknown) {
-		mailError.value = friendlyMailError(getApiErrorDetail(e))
+		mailError.value = friendlyMailError(e)
 	} finally {
 		savingMail.value = false
 	}
 }
 
 /** The check said no: tell what to do, not the server's technical text. */
-function friendlyMailError(detail: string | null | undefined): string {
-	if (!detail || /verification failed|SMTP|IMAP/i.test(detail)) return t('welcome.mailFailed')
-	return detail
+function friendlyMailError(e: unknown): MailFailureMessage {
+	const detail = getApiErrorDetail(e)
+	if (!detail || /verification failed|SMTP|IMAP/i.test(detail)) {
+		return mailFailureMessage(mailFailureReason(e), provider.value)
+	}
+	return { title: detail, text: '' }
 }
 
 const card = ref('')

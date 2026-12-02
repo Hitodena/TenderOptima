@@ -153,7 +153,7 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 									<div class="border-t border-default pt-4 space-y-4">
 										<div>
 											<h3 class="text-sm font-semibold">Добавить личный почтовый аккаунт</h3>
-											<p class="text-sm text-muted">SMTP и IMAP проверяются до сохранения. Пароль сохраняется только в зашифрованном виде.</p>
+											<p class="text-sm text-muted">{{ t('welcome.mailSafe') }}</p>
 										</div>
 										<!-- where the mail lives: servers and ports are filled in by the choice -->
 										<div>
@@ -172,13 +172,17 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 										</div>
 										<div class="grid gap-3 sm:grid-cols-2">
 											<UFormField label="Email" class="sm:col-span-2"><UInput v-model="mailForm.email" type="email" inputmode="email" class="w-full" autocomplete="email" placeholder="zakupki@company.by" @blur="guessMailProvider" /></UFormField>
-											<div class="sm:col-span-2 rounded-lg bg-elevated/50 p-3">
-												<p class="mb-1 text-sm font-semibold">{{ t('profile.mailAppPasswordTitle') }}</p>
-												<ol class="list-decimal space-y-0.5 pl-5 text-sm text-muted">
-													<li v-for="step in currentMailProvider.steps" :key="step">{{ step }}</li>
-												</ol>
-											</div>
-											<UFormField :label="t('profile.mailAppPasswordLabel')" class="sm:col-span-2"><UInput v-model="mailForm.password" type="password" class="w-full" autocomplete="new-password" /></UFormField>
+											<MailAppPasswordGuide :provider="currentMailProvider" class="sm:col-span-2" />
+											<UFormField :label="t('profile.mailAppPasswordLabel')" :hint="currentMailProvider.passwordHint" class="sm:col-span-2"><UInput v-model="mailForm.password" type="password" class="w-full" autocomplete="new-password" /></UFormField>
+											<UAlert
+												v-if="mailPasswordLooksOrdinary"
+												class="sm:col-span-2"
+												color="warning"
+												variant="soft"
+												icon="i-lucide-triangle-alert"
+												:title="t('profile.mailOrdinaryTitle')"
+												:description="t('profile.mailOrdinaryText').replace('{hint}', currentMailProvider.passwordHint)"
+											/>
 											<template v-if="showMailServers">
 												<UFormField label="SMTP host"><UInput v-model="mailForm.smtp_host" class="w-full" placeholder="smtp.example.com" /></UFormField>
 												<UFormField label="SMTP port"><UInput v-model="mailForm.smtp_port" type="number" inputmode="numeric" min="1" max="65535" class="w-full" /></UFormField>
@@ -194,7 +198,7 @@ v-if="profileSuccess" color="success" variant="soft" icon="i-lucide-check"
 												{{ t('profile.mailServersFilled').replace('{smtp}', mailForm.smtp_host).replace('{imap}', mailForm.imap_host) }}
 											</button>
 										</div>
-										<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="mailError" />
+										<UAlert v-if="mailError" color="error" variant="soft" icon="i-lucide-circle-alert" :title="mailError.title" :description="mailError.text" />
 										<UAlert v-if="mailSuccess" color="success" variant="soft" icon="i-lucide-check" description="Почтовый аккаунт проверен и сохранён" />
 										<UButton block :loading="savingMail" leading-icon="i-lucide-save" @click="saveMailSettings">Добавить личную почту</UButton>
 									</div>
@@ -410,6 +414,13 @@ import type {
 } from '#shared/types'
 import { getApiErrorDetail } from '#shared/utils/apiError'
 import { MAIL_PROVIDERS, providerForEmail, type MailProviderPreset } from '#shared/constants/mailProviders'
+import {
+	cleanAppPassword,
+	looksLikeOrdinaryPassword,
+	mailFailureMessage,
+	mailFailureReason,
+	type MailFailureMessage,
+} from '#shared/utils/mailConnect'
 import { t } from '~/constants/translations'
 
 definePageMeta({ layout: 'default' })
@@ -492,12 +503,13 @@ const mailForm = reactive({
 	imap_port: '993',
 })
 const savingMail = ref(false)
-const mailError = ref<string | null>(null)
+const mailError = ref<MailFailureMessage | null>(null)
 const mailSuccess = ref(false)
 const mailLoadError = ref<string | null>(null)
 
 // the buyer picks the mail service; servers are typed only for another one
 const mailProvider = ref<MailProviderPreset['key']>('yandex')
+const mailPasswordLooksOrdinary = computed(() => looksLikeOrdinaryPassword(mailForm.password, mailProvider.value))
 const mailServersOpen = ref(false)
 const currentMailProvider = computed(
 	() => MAIL_PROVIDERS.find((p) => p.key === mailProvider.value) ?? MAIL_PROVIDERS[0]!,
@@ -537,7 +549,7 @@ async function saveMailSettings() {
 	const smtpPort = Number(mailForm.smtp_port)
 	const imapPort = Number(mailForm.imap_port)
 	if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535 || !Number.isInteger(imapPort) || imapPort < 1 || imapPort > 65535) {
-		mailError.value = t('profile.invalidMailPort')
+		mailError.value = { title: t('profile.invalidMailPort'), text: '' }
 		return
 	}
 	savingMail.value = true
@@ -546,7 +558,7 @@ async function saveMailSettings() {
 	try {
 		const payload: MailAccountCreate = {
 			email: mailForm.email.trim(),
-			password: mailForm.password,
+			password: cleanAppPassword(mailForm.password),
 			smtp_host: mailForm.smtp_host.trim(),
 			smtp_port: smtpPort,
 			imap_host: mailForm.imap_host.trim(),
@@ -563,8 +575,8 @@ async function saveMailSettings() {
 		const detail = getApiErrorDetail(e)
 		// the server's check text is technical English: say what to do instead
 		mailError.value = !detail || /verification failed|SMTP|IMAP/i.test(detail)
-			? t('welcome.mailFailed')
-			: detail
+			? mailFailureMessage(mailFailureReason(e), mailProvider.value)
+			: { title: detail, text: '' }
 	}
 	finally { savingMail.value = false }
 }

@@ -1,6 +1,11 @@
 """Shared SMTP/IMAP verification for every centralized mail-account flow."""
 
+import imaplib
+import smtplib
+import socket
+import ssl
 from dataclasses import dataclass
+from typing import Literal
 
 from backend.db.models import MailAccount
 from backend.schemas.mail_account import MailAccountCreate, MailAccountUpdate
@@ -18,10 +23,42 @@ class MailAccountVerification:
     smtp_available: bool
     imap_available: bool
     last_error: str | None
+    # why the check failed, for a plain-language hint on the site; no server text
+    reason: "FailureReason | None" = None
 
     @property
     def availability(self) -> bool:
         return self.smtp_available and self.imap_available
+
+
+FailureReason = Literal["app_password_required", "auth_failed", "unreachable"]
+
+# Mail.ru says so outright when an ordinary mailbox password is sent
+_APP_PASSWORD_MARKERS = ("application password is required", "parol prilozheniya")
+
+
+def classify_failure(exc: BaseException) -> FailureReason:
+    """Sort a failed login into a reason the site can explain to a buyer."""
+    text = str(exc).lower()
+    if any(m in text for m in _APP_PASSWORD_MARKERS):
+        return "app_password_required"
+    if isinstance(exc, smtplib.SMTPConnectError):
+        return "unreachable"
+    # a server that hangs up mid-login (Gmail does) is a refusal, not a dead network
+    if isinstance(exc, (smtplib.SMTPException, imaplib.IMAP4.error)):
+        return "auth_failed"
+    if isinstance(exc, (socket.timeout, TimeoutError, ssl.SSLError, ConnectionError, socket.gaierror)):
+        return "unreachable"
+    if isinstance(exc, OSError):
+        return "unreachable"
+    return "auth_failed"
+
+
+_REASON_ORDER: dict[FailureReason, int] = {
+    "app_password_required": 0,
+    "auth_failed": 1,
+    "unreachable": 2,
+}
 
 
 def _safe_error(protocol: str) -> str:
@@ -36,20 +73,24 @@ def _verify(
     smtp_available = False
     imap_available = False
     errors: list[str] = []
+    reasons: list[FailureReason] = []
     try:
         verify_smtp_credentials(smtp)
         smtp_available = True
-    except Exception:
+    except Exception as exc:
         errors.append(_safe_error("SMTP"))
+        reasons.append(classify_failure(exc))
     try:
         verify_imap_credentials(imap)
         imap_available = True
-    except Exception:
+    except Exception as exc:
         errors.append(_safe_error("IMAP"))
+        reasons.append(classify_failure(exc))
     return MailAccountVerification(
         smtp_available=smtp_available,
         imap_available=imap_available,
         last_error="; ".join(errors) or None,
+        reason=min(reasons, key=_REASON_ORDER.__getitem__) if reasons else None,
     )
 
 
