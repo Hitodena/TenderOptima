@@ -300,6 +300,8 @@ class ComparisonResponse(BaseModel):
     # price row → unit its prices are compared in («м»), None for totals
     price_units: dict[str, str | None] = {}
     suppliers: list[ComparisonSupplier]
+    # «Цены в другой валюте пересчитаны в BYN по курсу НБ РБ на …»
+    currency_note: str | None = None
 
 
 class RefreshAllResponse(BaseModel):

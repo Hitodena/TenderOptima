@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 # --------------------------------------------------------------------- units
@@ -500,11 +501,14 @@ def compare_prices(
     without_vat: bool,
     region: str | None,
     request_quantity: Quantity | None = None,
+    fx: Callable[[str, str], float | None] | None = None,
 ) -> PriceRow:
     """Decide, per supplier, whether a price can be ranked and at what value.
 
     ``unit_price`` — the row is a price per unit (units are checked);
     otherwise it is a total (only currency and VAT are checked).
+    ``fx(src, dst)`` — official rate (``utils.fx_rates``): a price in another
+    currency is converted into the main one instead of being left out.
     """
     verdicts: dict[str, PriceVerdict] = {}
     priced = {
@@ -525,6 +529,13 @@ def compare_prices(
     known_codes = {m.code for m in money.values() if m}
     if ref_currency is None and len(known_codes) == 1:
         ref_currency = next(iter(known_codes))
+    if ref_currency is None and len(known_codes) > 1 and fx is not None:
+        # a tie with rates at hand: the local currency, else the first code
+        local = local_ruble(region)
+        ref_currency = (
+            local if local in known_codes else sorted(known_codes)[0]
+        )
+    fx_factor: dict[str, float] = {}  # supplier → rate used for its price
 
     # unit: the request's unit, else the one most suppliers use
     specs: dict[str, UnitSpec | None] = {}
@@ -586,10 +597,25 @@ def compare_prices(
             if ref_currency:
                 notes.append("валюта не указана")
         elif ref_currency and cur.code != ref_currency:
-            verdicts[key] = PriceVerdict(
-                False, note=f"другая валюта ({cur.code}) — не сравнивается"
+            rate = fx(cur.code, ref_currency) if fx is not None else None
+            if rate is None:
+                verdicts[key] = PriceVerdict(
+                    False,
+                    note=(
+                        f"другая валюта ({cur.code}) — не сравнивается"
+                        if fx is None
+                        else f"другая валюта ({cur.code}), курса нет — не сравнивается"
+                    ),
+                )
+                continue
+            original = value * cur.factor
+            value = original * rate
+            fx_factor[key] = rate
+            notes.append(
+                f"пересчитано по курсу: {_fmt(original)} {cur.code} → "
+                f"{_fmt(round(value, 2))} {ref_currency}"
             )
-            continue
+            cur = Money(ref_currency)
         elif ref_currency is None and len(known_codes) > 1:
             verdicts[key] = PriceVerdict(
                 False, note="у поставщиков разные валюты — не сравнивается"
@@ -660,6 +686,7 @@ def compare_prices(
             request_quantity,
             ref_dimension,
             region,
+            fx_factor,
         )
 
     return PriceRow(
@@ -679,6 +706,7 @@ def _check_against_totals(
     request_quantity: Quantity | None,
     ref_dimension: str | None,
     region: str | None,
+    fx_factor: dict[str, float] | None = None,
 ) -> None:
     """Price × quantity must give the supplier's own total.
 
@@ -709,6 +737,8 @@ def _check_against_totals(
             continue
         if total_money and total_money.factor != 1.0:
             total *= total_money.factor
+        # the price was converted: the supplier's total is in its currency
+        total *= (fx_factor or {}).get(key, 1.0)
         implied[key] = total / verdict.normalized
 
     if (

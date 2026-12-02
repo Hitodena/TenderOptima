@@ -1,7 +1,9 @@
 import io
 import uuid
 import zipfile
+from collections.abc import Callable
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
@@ -72,9 +74,11 @@ from backend.utils.comparison_price import (
     resolve_numeric_value,
 )
 from backend.utils.email_content import MessageKind
+from backend.utils.fx_rates import FxTable, bank_for_region, fetch_rates
 from backend.utils.price_units import (
     PriceCell,
     compare_prices,
+    parse_currency,
     parse_request_quantity,
     percent_vs_min,
     position_quantities,
@@ -129,6 +133,7 @@ def _apply_price_checks(
     suppliers_rows: list[ComparisonSupplier],
     currencies_by_rs: dict[str, dict[str, str | None]],
     units_by_rs: dict[str, dict[str, str | None]],
+    fx: Callable[[str, str], float | None] | None = None,
 ) -> dict[str, str | None]:
     """Rank only prices that are the same thing; explain the rest.
 
@@ -208,6 +213,7 @@ def _apply_price_checks(
             or is_position_price_requirement(req),
             region=region,
             request_quantity=quantity,
+            fx=fx,
         )
         percents = percent_vs_min(row)
         units_out[req] = row.reference_unit
@@ -319,10 +325,13 @@ async def _build_comparison(
     enabled = await RequestSupplierDAO.get_enabled_by_request(
         session, request.id
     )
+    offer_dates: list[datetime] = []
     for rs in enabled:
         if not rs.supplier:
             continue
         analyzed = await _latest_analyzed_incoming(session, rs.id)
+        if analyzed is not None and analyzed.received_at is not None:
+            offer_dates.append(analyzed.received_at)
         values: dict[str, str | None] = {req: None for req in requirements}
         previous_values: dict[str, str | None] = {
             req: None for req in requirements
@@ -415,12 +424,25 @@ async def _build_comparison(
             )
         )
 
+    # prices in several currencies: the official rate on the date of the
+    # latest offer letter (owner 2026-12-02); one bank per request
+    fx_table: FxTable | None = None
+    if offer_dates and _several_currencies(
+        request, price_requirements, suppliers_rows, currencies_by_rs
+    ):
+        bank = bank_for_region(request.delivery_region)
+        on = max(offer_dates).date()
+        rates = await fetch_rates(bank, on)
+        if rates:
+            fx_table = FxTable(bank=bank, on=on, rates=rates)
+
     price_units = _apply_price_checks(
         request,
         price_requirements,
         suppliers_rows,
         currencies_by_rs,
         units_by_rs,
+        fx=fx_table.rate if fx_table else None,
     )
 
     return ComparisonResponse(
@@ -428,7 +450,30 @@ async def _build_comparison(
         price_requirements=price_requirements,
         price_units=price_units,
         suppliers=suppliers_rows,
+        currency_note=fx_table.note() if fx_table else None,
     )
+
+
+def _several_currencies(
+    request: Request,
+    price_requirements: list[str],
+    suppliers_rows: list[ComparisonSupplier],
+    currencies_by_rs: dict[str, dict[str, str | None]],
+) -> bool:
+    """Any price row quoted in more than one currency (then rates are fetched)."""
+    for req in price_requirements:
+        codes = set()
+        for supplier in suppliers_rows:
+            money = parse_currency(
+                currencies_by_rs.get(supplier.rs_id, {}).get(req),
+                supplier.values.get(req),
+                request.delivery_region,
+            )
+            if money is not None:
+                codes.add(money.code)
+        if len(codes) > 1:
+            return True
+    return False
 
 
 @router.get(
@@ -979,6 +1024,7 @@ async def export_analysis_comparison_xlsx(
         requirements=comparison.requirements,
         suppliers=comparison.suppliers,
         status_labels=STATUS_LABELS,
+        currency_note=comparison.currency_note,
     )
 
     filename = f"request_{request_id}_comparison.xlsx"

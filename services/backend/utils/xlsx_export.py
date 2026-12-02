@@ -280,8 +280,13 @@ def build_comparison_workbook(
     requirements: list[str],
     suppliers: list[ComparisonSupplierLike],
     status_labels: dict[str, str],
+    currency_note: str | None = None,
 ) -> Workbook:
-    """Build a multi-row header comparison sheet with old/new value columns."""
+    """Build a multi-row header comparison sheet with old/new value columns.
+
+    ``currency_note`` — the rate used for prices in another currency, written
+    under the table as on the site.
+    """
     wb = Workbook()
     ws = wb.active
     if ws is None:
@@ -390,4 +395,6 @@ def build_comparison_workbook(
         else:
             ws.column_dimensions[letter].width = 16
 
+    if currency_note:
+        ws.cell(row=len(requirements) + 4, column=1, value=currency_note)
     return wb

@@ -78,6 +78,7 @@
 				</li>
 			</ul>
 			<p v-if="!rankedRows.length" class="py-10 text-center text-sm text-muted">Нет ответов для сравнения</p>
+			<p v-if="currencyNote" class="px-4 py-3 text-xs text-muted">{{ currencyNote }}</p>
 		</div>
 
 		<!-- one supplier per screen, swipe sideways -->
@@ -212,6 +213,8 @@ const props = defineProps<{
 	displayValue: (supplier: ComparisonSupplier, req: string) => string
 	percent: (supplier: ComparisonSupplier, req: string) => string | null
 	compliance: (supplier: ComparisonSupplier) => Compliance
+	/** «Цены в другой валюте пересчитаны … по курсу НБ РБ на …» */
+	currencyNote?: string | null
 	hasMismatches: (supplier: ComparisonSupplier) => boolean
 }>()
 

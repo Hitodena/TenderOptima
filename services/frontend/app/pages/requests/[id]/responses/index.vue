@@ -385,6 +385,7 @@ v-else-if="comparison.suppliers.length === 0"
 								:display-value="comparisonDisplayValue"
 								:percent="formatPercentVsMin"
 								:compliance="complianceForSupplier"
+								:currency-note="comparison.currency_note"
 								:has-mismatches="supplierHasLetterMismatches"
 								@open-thread="(s) => { mainTab = 'thread'; selectThread(s.rs_id) }"
 								@letter="openLetterModal"
@@ -704,6 +705,9 @@ v-for="supplier in sortedComparisonSuppliers"
 									</tfoot>
 								</table>
 								</div>
+								<p v-if="comparison.currency_note" class="shrink-0 border-t border-default px-3 py-2 text-xs text-muted">
+									{{ comparison.currency_note }}
+								</p>
 							</div>
 						</div>
 						<div

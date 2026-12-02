@@ -1015,6 +1015,8 @@ export interface ComparisonResponse {
 	/** price row → unit its prices are compared in («м»); null for totals */
 	price_units?: Record<string, string | null>;
 	suppliers: ComparisonSupplier[];
+	/** prices in another currency converted: bank, date, rates */
+	currency_note?: string | null;
 }
 
 export interface RefreshAllResponse {
