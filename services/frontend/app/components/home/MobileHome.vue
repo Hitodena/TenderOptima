@@ -34,7 +34,7 @@
 		<UButton
 			to="/requests"
 			size="lg"
-			color="neutral"
+			color="primary"
 			leading-icon="i-lucide-search"
 			label="Найти поставщиков"
 			block

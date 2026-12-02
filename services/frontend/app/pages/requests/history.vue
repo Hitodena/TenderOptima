@@ -83,15 +83,15 @@
 						size="xl"
 						type="search"
 					/>
+					<!-- the list is the home now: the main action in dark blue -->
 					<UButton
 						to="/requests"
-						variant="outline"
-						color="neutral"
+						color="primary"
 						leading-icon="i-lucide-search"
 						size="lg"
-						class="hidden shrink-0 lg:inline-flex"
+						class="shrink-0"
 					>
-						Новый поиск
+						Найти поставщиков
 					</UButton>
 				</div>
 			</div>

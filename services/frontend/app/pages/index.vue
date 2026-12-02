@@ -1,24 +1,10 @@
 <template>
 	<div>
-		<!-- Authenticated: dashboard -->
-		<template v-if="auth.isAuthenticated.value && user">
-			<!-- one working home on every screen: new answers first, then the
-			     recent requests (phones and computers alike, owner 2026-12-02) -->
-			<div class="mx-auto w-full lg:max-w-3xl lg:pt-6">
-				<HomeMobileHome :user="user" />
-			</div>
-			<div class="dashboard-page hidden lg:block">
-			<!-- Subscription stats for authorized users -->
-			<section v-if="user?.subscription" class="mt-6 border-t border-default px-4 py-6 sm:px-6 lg:px-8">
-				<div class="mx-auto max-w-3xl">
-					<p class="mb-4 text-xs font-semibold uppercase tracking-widest text-muted">
-						Статус подписки
-					</p>
-					<ProfileSubscriptionPanel :subscription="user.subscription" />
-				</div>
-			</section>
-			</div>
-		</template>
+		<!-- signed in: the requests list is the home on every screen (owner
+		     2026-12-02); while it opens, a spinner instead of the landing -->
+		<div v-if="auth.isAuthenticated.value" class="flex justify-center py-24">
+			<UIcon name="i-lucide-loader" class="size-6 animate-spin text-muted" />
+		</div>
 
 		<!-- Not authenticated (or loading): full landing page -->
 		<template v-else-if="!auth.isAuthenticated.value">
@@ -201,7 +187,6 @@ type="single" :unmount-on-hide="false" :items="faqAccordionItems"
 
 <script setup lang="ts">
 import type { AccordionItem } from '@nuxt/ui'
-import type { UserResponse } from '#shared/types'
 
 import AudienceValueBlock from '~/components/landing/AudienceValueBlock.vue'
 import CaseStudiesBento from '~/components/landing/CaseStudiesBento.vue'
@@ -236,27 +221,15 @@ definePageMeta({
 
 const auth = useAuthStore()
 const consultation = useConsultationModal()
-const { get } = useApi()
 
-const user = ref<UserResponse | null>(null)
 
 
 onMounted(async () => {
 	if (!import.meta.client) return
 
 	if (auth.isAuthenticated.value) {
-		// phones open on the requests list (the "Запросы" tab)
-		if (window.matchMedia('(max-width: 767px)').matches) {
-			await navigateTo('/requests/history', { replace: true })
-			return
-		}
-		try {
-			user.value = await get<UserResponse>('/auth/me')
-		} catch {
-			auth.clearToken()
-			user.value = null
-		}
-		return
+		// the requests list is the home, phones and computers alike
+		await navigateTo('/requests/history', { replace: true })
 	}
 
 })

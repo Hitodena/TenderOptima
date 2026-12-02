@@ -187,7 +187,7 @@
 							type="button"
 							class="flex shrink-0 items-center gap-1 text-[13px] h-8 px-3 md:h-auto md:text-[11px] md:px-2 md:py-0.5 rounded-full border transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
 							:class="threadFilter === f.value
-								? 'bg-inverted text-inverted border-inverted'
+								? 'bg-primary text-inverted border-primary'
 								: 'border-default text-muted hover:text-default hover:border-accented'"
 							:aria-pressed="threadFilter === f.value"
 							@click="threadFilter = f.value"

@@ -13,7 +13,7 @@
 				type="button"
 				class="h-8 shrink-0 rounded-full border px-3 text-[13px] whitespace-nowrap transition-colors"
 				:class="activeReq === req
-					? 'border-inverted bg-inverted font-semibold text-inverted'
+					? 'border-primary bg-primary font-semibold text-inverted'
 					: 'border-default text-muted'"
 				:aria-pressed="activeReq === req"
 				@click="activeReq = req"

@@ -3,7 +3,7 @@
 		<template v-if="tour.isRunning.value">
 			<!-- on its page: dim everything but one element, one button forward -->
 			<div v-if="onTourPage && !tour.paused.value" class="onboarding-tour" role="dialog" aria-modal="true" :aria-label="`Обучение, шаг ${tour.step.value} из ${TOUR_STEPS}`">
-				<div class="fixed inset-x-0 top-0 z-[92] flex h-10 items-center gap-3 bg-slate-900 px-4 text-sm text-white">
+				<div class="fixed inset-x-0 top-0 z-[92] flex h-10 items-center gap-3 bg-primary px-4 text-sm text-white">
 					<span class="font-semibold">Обучение</span>
 					<span class="tabular-nums whitespace-nowrap">{{ tour.step.value }} из {{ TOUR_STEPS }}</span>
 					<span class="h-1.5 w-24 overflow-hidden rounded-full bg-slate-700 sm:w-40" aria-hidden="true">
@@ -51,7 +51,7 @@
 			</div>
 
 			<!-- away from its page: a small way back instead of blocking the app -->
-			<div v-else-if="!onTourPage" class="fixed bottom-20 right-4 z-[85] flex items-center gap-2 rounded-full bg-slate-900 py-2 pl-4 pr-2 text-sm text-white shadow-lg lg:bottom-6">
+			<div v-else-if="!onTourPage" class="fixed bottom-20 right-4 z-[85] flex items-center gap-2 rounded-full bg-primary py-2 pl-4 pr-2 text-sm text-white shadow-lg lg:bottom-6">
 				<NuxtLink :to="tourPath" class="font-medium hover:underline">Продолжить обучение · {{ tour.step.value }}/{{ TOUR_STEPS }}</NuxtLink>
 				<button type="button" class="grid size-7 place-items-center rounded-full hover:bg-slate-700" aria-label="Выйти из обучения" @click="exitOpen = true">
 					<UIcon name="i-lucide-x" class="size-4" />
