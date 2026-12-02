@@ -50,7 +50,7 @@
 							<p class="text-sm text-muted">Дольше обычного. Можно перейти к следующему шагу или закончить обучение.</p>
 							<div class="flex gap-2">
 								<UButton size="sm" label="Следующий шаг" @click="skipStep" />
-								<UButton size="sm" color="neutral" variant="ghost" label="Закончить" @click="exitOpen = true" />
+								<UButton size="sm" color="neutral" variant="ghost" label="Закончить" @click="askExit" />
 							</div>
 						</div>
 					</template>
@@ -173,6 +173,9 @@ watch([isWaiting, () => tour.step.value], ([waiting]) => {
 	if (waiting) waitTimer = setTimeout(() => { waitingTooLong.value = true }, WAIT_LIMIT_MS)
 }, { immediate: true })
 onBeforeUnmount(() => { if (waitTimer) clearTimeout(waitTimer) })
+function askExit() {
+	exitOpen.value = true
+}
 function skipStep() {
 	const next = tour.step.value + 1
 	if (next > TOUR_STEPS) tour.finish()
