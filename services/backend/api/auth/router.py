@@ -4,6 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.auth.helpers import user_to_response
@@ -17,7 +18,9 @@ from backend.api.auth.schemas import (
 )
 from backend.api.deps import get_current_user, get_session
 from backend.celery_app.tasks.security_tasks import send_login_lockout_alert
+from backend.core.config import get_config
 from backend.db.dao import (
+    MailAccountDAO,
     ReferralInvitationDAO,
     SubscriptionDAO,
     UserDAO,
@@ -131,6 +134,7 @@ async def register(
         module_1_enabled=True,
         module_2_enabled=True,
     )
+    await _assign_shared_mailbox(session, user.id)
 
     access_token = create_access_token(data={"sub": user.email})
     return TokenResponse(access_token=access_token, token_type="bearer")
@@ -334,3 +338,26 @@ async def delete_my_account(
         status="account_deleted",
         message="Account deleted and access disabled",
     )
+
+
+async def _assign_shared_mailbox(session: AsyncSession, user_id) -> None:
+    """A new user sends from the shared TenderOptima mailbox until they
+    connect their own (owner 2026-12-02). A missing setting or mailbox is
+    logged, never blocks the registration."""
+    config = get_config()
+    account_id = (
+        config.default_user_mail_account_id or config.system_mail_account_id
+    )
+    if account_id is None:
+        logger.warning("No shared mailbox configured for new users")
+        return
+    try:
+        await MailAccountDAO.assign_admin_account(
+            session, user_id=user_id, account_id=account_id
+        )
+    except (LookupError, PermissionError) as exc:
+        logger.warning(
+            "Shared mailbox not assigned",
+            user_id=str(user_id),
+            reason=str(exc),
+        )

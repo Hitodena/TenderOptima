@@ -59,6 +59,9 @@ class Config(BaseSettings):
     alghoritm: str
     admin_alert_email: str = ""
     system_mail_account_id: uuid.UUID | None = None
+    # the shared TenderOptima mailbox every new user sends from until they
+    # connect their own; unset → the system mailbox (owner 2026-12-02)
+    default_user_mail_account_id: uuid.UUID | None = None
 
     # Parser
     parser_url: str
