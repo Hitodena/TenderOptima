@@ -7,17 +7,6 @@
 				searchable
 				search-placeholder="Поиск по запросам"
 			>
-				<template #lead-actions>
-					<UButton
-						color="neutral"
-						variant="outline"
-						size="md"
-						class="shrink-0 rounded-full"
-						@click="compareOpen = true"
-					>
-						Сравнить
-					</UButton>
-				</template>
 				<template #actions>
 					<UButton
 						color="neutral"
@@ -41,19 +30,6 @@
 			<UDrawer v-model:open="filterOpen" title="Фильтры запросов" :ui="{ content: 'md:hidden' }">
 				<template #body>
 					<div class="space-y-4 pb-2">
-						<div>
-							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Запросы</p>
-							<div class="flex flex-wrap gap-2">
-								<UButton
-									v-for="g in mobileTabs"
-									:key="g.value"
-									:color="activeTab === g.value ? 'primary' : 'neutral'"
-									:variant="activeTab === g.value ? 'soft' : 'outline'"
-									class="rounded-full"
-									@click="activeTab = g.value"
-								>{{ g.label }}</UButton>
-							</div>
-						</div>
 						<div>
 							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Показать</p>
 							<div class="flex flex-wrap gap-2">
@@ -95,33 +71,6 @@
 				<button type="button" class="font-semibold text-primary" @click="resetFilter">Сбросить</button>
 			</div>
 
-			<!-- «Сравнить»: pick a request with replies, open its offers side by side -->
-			<UDrawer v-model:open="compareOpen" title="Сравнить предложения" :ui="{ content: 'md:hidden' }">
-				<template #body>
-					<p class="-mt-2 mb-2 text-sm text-muted">Выберите запрос</p>
-					<ul class="-mx-4 divide-y divide-default/70">
-						<li v-for="req in compareCandidates" :key="req.id">
-							<NuxtLink
-								:to="`/requests/${req.id}/responses?tab=comparison`"
-								class="flex min-h-14 items-center gap-3 px-4"
-								@click="compareOpen = false"
-							>
-								<span class="min-w-0 flex-1">
-									<span class="block truncate font-medium">{{ req.query }}</span>
-									<span class="block text-xs text-muted">
-										ответили {{ req.supplier_messages_incoming_suppliers ?? 0 }}
-									</span>
-								</span>
-								<UIcon name="i-lucide-chevron-right" class="size-4 text-dimmed" />
-							</NuxtLink>
-						</li>
-						<li v-if="!compareCandidates.length" class="px-4 py-6 text-sm text-muted">
-							Сравнение появится, когда поставщики ответят хотя бы на один запрос.
-						</li>
-					</ul>
-				</template>
-			</UDrawer>
-
 			<div class="mb-4 hidden flex-row items-center justify-between gap-3 sm:mb-6 md:flex">
 				<div>
 					<h1 class="text-2xl font-bold text-highlighted sm:text-3xl">
@@ -152,7 +101,6 @@
 				</div>
 			</div>
 
-			<UTabs v-model="activeTab" :items="tabs" :content="false" class="hidden md:block" :ui="{ list: 'mb-4' }" />
 
 			<div v-if="loadingHistory" class="space-y-3">
 				<USkeleton v-for="i in 8" :key="i" class="h-18 w-full rounded-xl" />
@@ -379,13 +327,12 @@ const { formatDate } = useFormatDate()
 const { user, ensureLoaded: ensureUserLoaded } = useCurrentUser()
 onMounted(() => { void ensureUserLoaded() })
 
-// phone filter sheet: the server group (active / closed) + narrowing the page
+// phone filter sheet: narrowing the page (active and closed requests go in one list)
 const filterOpen = ref(false)
 const listFilter = reactive<RequestListFilter>({ ...DEFAULT_REQUEST_FILTER })
-const filterActive = computed(() => isFilterChanged(listFilter) || activeTab.value !== RequestHistoryGroup.ACTIVE)
+const filterActive = computed(() => isFilterChanged(listFilter))
 const filterLabel = computed(() => {
 	const parts: string[] = []
-	if (activeTab.value !== RequestHistoryGroup.ACTIVE) parts.push('Завершённые')
 	if (listFilter.show !== 'all') parts.push(REQUEST_SHOW_OPTIONS.find((o) => o.value === listFilter.show)!.label)
 	if (listFilter.sort !== DEFAULT_REQUEST_FILTER.sort) parts.push(REQUEST_SORT_OPTIONS.find((o) => o.value === listFilter.sort)!.label)
 	return parts.join(' · ')
@@ -396,7 +343,6 @@ const subscriptionPath = computed(() => subscriptionPlansPath())
 
 function resetFilter() {
 	Object.assign(listFilter, DEFAULT_REQUEST_FILTER)
-	activeTab.value = RequestHistoryGroup.ACTIVE
 }
 
 function showMessageStats(req: RequestResponse): boolean {
@@ -434,13 +380,13 @@ function pluralRu(n: number, one: string, few: string, many: string): string {
 }
 
 function mobileCardMenu(req: RequestResponse) {
-	return [[
-		{
-			label: 'Открыть',
-			icon: 'i-lucide-arrow-right',
-			onSelect: () => openRequest(req),
-		},
-	], [
+	const open = [{
+		label: 'Открыть',
+		icon: 'i-lucide-arrow-right',
+		onSelect: () => openRequest(req),
+	}]
+	if (req.status === RequestStatus.CLOSED) return [open]
+	return [open, [
 		{
 			label: 'Завершить запрос',
 			icon: 'i-lucide-lock',
@@ -470,11 +416,6 @@ const PAGE_SIZE = 10
 const SEARCH_DEBOUNCE_MS = 300
 
 const items = ref<RequestResponse[]>([])
-const compareOpen = ref(false)
-// requests with at least one supplier answer can be compared
-const compareCandidates = computed(() =>
-	items.value.filter((r) => !r.is_demo && (r.supplier_messages_incoming_suppliers ?? 0) > 0),
-)
 const loadingHistory = ref(true)
 const loadingMore = ref(false)
 const page = ref(1)
@@ -483,18 +424,8 @@ const search = ref('')
 const searchQuery = ref('')
 const confirmCloseId = ref<string | null>(null)
 const closingId = ref<string | null>(null)
-const activeTab = ref<RequestHistoryGroup>(RequestHistoryGroup.ACTIVE)
 const sentinel = ref<HTMLElement | null>(null)
 let fetchGeneration = 0
-
-const tabs = [
-	{ label: 'Активные', icon: 'i-lucide-activity', value: RequestHistoryGroup.ACTIVE },
-	{ label: 'Завершённые', icon: 'i-lucide-archive', value: RequestHistoryGroup.CLOSED },
-]
-const mobileTabs = [
-	{ label: 'Активные', value: RequestHistoryGroup.ACTIVE },
-	{ label: 'Завершённые', value: RequestHistoryGroup.CLOSED },
-]
 
 // phones: "12.11" this year, "12.11.25" otherwise
 function formatShortDate(value: string): string {
@@ -516,10 +447,7 @@ function compactStatsLabel(req: RequestResponse): string {
 
 const emptyMessage = computed(() => {
 	if (searchQuery.value.trim()) return 'Ничего не найдено'
-	if (activeTab.value === RequestHistoryGroup.CLOSED) {
-		return 'Завершённых запросов пока нет'
-	}
-	return 'Активных запросов пока нет'
+	return 'Запросов пока нет'
 })
 
 async function fetchPage(nextPage: number, append: boolean) {
@@ -537,7 +465,7 @@ async function fetchPage(nextPage: number, append: boolean) {
 		const q = searchQuery.value.trim()
 		const res = await get<RequestHistoryPageResponse>('/requests/history', {
 			params: {
-				group: activeTab.value,
+				group: RequestHistoryGroup.ALL,
 				page: nextPage,
 				size: PAGE_SIZE,
 				...(q ? { q } : {}),
@@ -593,11 +521,6 @@ watch(searchQuery, () => {
 	void fetchPage(1, false)
 })
 
-watch(activeTab, () => {
-	confirmCloseId.value = null
-	void fetchPage(1, false)
-})
-
 onMounted(() => {
 	const dismissConfirm = () => { confirmCloseId.value = null }
 	document.addEventListener('click', dismissConfirm)
@@ -617,7 +540,8 @@ async function closeRequest(id: string) {
 	confirmCloseId.value = null
 	try {
 		await post(`/requests/${id}/close`)
-		items.value = items.value.filter((r) => r.id !== id)
+		// one list now: the request stays, marked closed
+		items.value = items.value.map((r) => (r.id === id ? { ...r, status: RequestStatus.CLOSED } : r))
 	} catch {
 		// ignore close error
 	} finally {

@@ -98,13 +98,7 @@
 								<p class="line-clamp-2 text-base leading-snug font-semibold text-highlighted">{{ supplier.company_name }}</p>
 								<p class="truncate text-xs text-muted">{{ supplier.main_email }}</p>
 							</div>
-							<span
-								class="mt-0.5 flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
-								:class="compliance(supplier).passed ? 'bg-success/10 text-success' : 'bg-error/10 text-error'"
-							>
-								<UIcon :name="compliance(supplier).passed ? 'i-lucide-circle-check' : 'i-lucide-circle-alert'" class="size-3.5" />
-								{{ compliance(supplier).passed ? 'по ТЗ' : 'расхождения' }}
-							</span>
+							<InboxComplianceBadge class="mt-0.5" :value="compliance(supplier)" />
 						</header>
 						<dl class="min-h-0 flex-1 overflow-y-auto">
 							<div
@@ -205,6 +199,7 @@
 
 <script lang="ts" setup>
 import type { ComparisonSupplier } from '#shared/types'
+import type { Compliance } from '~/utils/compliance'
 
 const props = defineProps<{
 	requirements: string[]
@@ -216,7 +211,7 @@ const props = defineProps<{
 	positionTitle: (req: string) => string | null
 	displayValue: (supplier: ComparisonSupplier, req: string) => string
 	percent: (supplier: ComparisonSupplier, req: string) => string | null
-	compliance: (supplier: ComparisonSupplier) => { passed: boolean }
+	compliance: (supplier: ComparisonSupplier) => Compliance
 	hasMismatches: (supplier: ComparisonSupplier) => boolean
 }>()
 

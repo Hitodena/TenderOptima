@@ -73,33 +73,37 @@ html {
 	font-family: var(--font-logo);
 }
 
-* {
-	scrollbar-width: thin;
-	scrollbar-color: var(--ui-text-muted) var(--ui-bg-elevated);
-}
+/* in the base layer: unlayered rules beat every Tailwind utility, so
+   [scrollbar-width:none] / [&::-webkit-scrollbar]:hidden never applied */
+@layer base {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--ui-text-muted) var(--ui-bg-elevated);
+	}
 
-::-webkit-scrollbar {
-	width: 10px;
-	height: 10px;
-}
+	::-webkit-scrollbar {
+		width: 10px;
+		height: 10px;
+	}
 
-::-webkit-scrollbar-track {
-	background: var(--ui-bg-elevated);
-	border-radius: 100px;
-}
+	::-webkit-scrollbar-track {
+		background: var(--ui-bg-elevated);
+		border-radius: 100px;
+	}
 
-::-webkit-scrollbar-thumb {
-	background: color-mix(in oklab, var(--ui-text-muted) 75%, var(--ui-border));
-	border: 2px solid var(--ui-bg-elevated);
-	border-radius: 100px;
-}
+	::-webkit-scrollbar-thumb {
+		background: color-mix(in oklab, var(--ui-text-muted) 75%, var(--ui-border));
+		border: 2px solid var(--ui-bg-elevated);
+		border-radius: 100px;
+	}
 
-::-webkit-scrollbar-thumb:hover {
-	background: var(--ui-text-muted);
-}
+	::-webkit-scrollbar-thumb:hover {
+		background: var(--ui-text-muted);
+	}
 
-::-webkit-scrollbar-corner {
-	background: var(--ui-bg-elevated);
+	::-webkit-scrollbar-corner {
+		background: var(--ui-bg-elevated);
+	}
 }
 
 input[type='number'] {

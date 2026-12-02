@@ -71,6 +71,8 @@ class RequestHistoryGroup(StrEnum):
 
     ACTIVE = "active"
     CLOSED = "closed"
+    # one list without the active/closed split (the history page uses it)
+    ALL = "all"
 
 
 class TZAnalysisHistoryGroup(StrEnum):
