@@ -2908,18 +2908,19 @@ const tourLetterReady = computed(() => {
 	return true
 })
 
-const TOUR_SUPPLIER: Record<number, string> = {
-	2: 'Поставщик А',
-	3: 'Поставщик Б',
-	4: 'Поставщик Б',
+// the sample's suppliers by step; older samples still use the letter names
+const TOUR_SUPPLIER: Record<number, string[]> = {
+	2: ['ООО «ТехноСнаб»', 'Поставщик А'],
+	3: ['ООО «ПромКомплект»', 'Поставщик Б'],
+	4: ['ООО «ПромКомплект»', 'Поставщик Б'],
 }
 
 function followTourStep() {
 	if (!tourHere.value) return
 	const n = tour.step.value
-	const name = TOUR_SUPPLIER[n]
-	if (name) {
-		const thread = threads.value.find(t => t.supplier.company_name === name)
+	const names = TOUR_SUPPLIER[n]
+	if (names) {
+		const thread = threads.value.find(t => names.includes(t.supplier.company_name))
 		if (thread && selectedRsId.value !== thread.rs_id) selectThread(thread.rs_id)
 		if (mainTab.value !== 'thread') mainTab.value = 'thread'
 		// step 2 on a computer lights up the compliance panel
@@ -2930,13 +2931,19 @@ function followTourStep() {
 	}
 }
 
-watch(() => [tour.step.value, isDemo.value, threads.value.length] as const, followTourStep)
+// the tour keeps its screen: after a reload or a click on another tab it
+// opens the right tab and supplier again (owner 2026-12-02)
+watch(
+	() => [tour.step.value, isDemo.value, threads.value.length, mainTab.value, selectedRsId.value] as const,
+	followTourStep,
+	{ immediate: true },
+)
 
 // the tour runs again on another device: the supplier has already answered,
 // so there is nothing left to ask — go straight to the answer
 watch(() => [tour.step.value, demoReplyArrived.value, selectedThread.value?.supplier.company_name] as const,
 	([n, arrived, name]) => {
-		if (tourHere.value && n === 3 && arrived && name === TOUR_SUPPLIER[3]) tour.goto(4)
+		if (tourHere.value && n === 3 && arrived && name && TOUR_SUPPLIER[3]?.includes(name)) tour.goto(4)
 	})
 
 // letters of the sample arrive in seconds: refresh fast while the tour waits

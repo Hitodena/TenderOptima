@@ -6,7 +6,7 @@
  * 3 — ask the supplier for the missing data (the letter is ready)
  * 4 — the supplier answered: what changed
  * 5 — comparison of all offers
- * 6 — start the 14-day trial
+ * 6 — back to the user's own request (or, at a real mailing, the trial)
  *
  * Steps 2–5 run on the sample request (`is_demo`): its letters are generated
  * by the service and nothing leaves it. The state lives in localStorage so a
@@ -22,6 +22,8 @@ interface TourState {
 	step: number
 	sourceRequestId: string | null
 	demoRequestId: string | null
+	/** the last card asks only for the trial (at a real mailing) */
+	trialOnly?: boolean
 }
 
 const STORAGE_KEY = 'to-onboarding-v1'
@@ -69,13 +71,13 @@ export function useOnboardingTour() {
 
 	function start(sourceRequestId: string) {
 		if (state.value.status !== 'idle') return
-		update({ status: 'running', step: 1, sourceRequestId })
+		update({ status: 'running', step: 1, sourceRequestId, trialOnly: false })
 	}
 
 	/** Only the last card: start the trial before the first real mailing. */
 	function offerTrial(sourceRequestId: string) {
 		paused.value = false
-		update({ status: 'running', step: TOUR_STEPS, sourceRequestId })
+		update({ status: 'running', step: TOUR_STEPS, sourceRequestId, trialOnly: true })
 	}
 
 	function goto(next: number, patch: Partial<TourState> = {}) {

@@ -143,11 +143,13 @@ const STEPS: Record<number, TourStep> = {
 		waiting: 'Собираем таблицу сравнения…',
 		action: 'Дальше',
 	},
+	// the end of the tour: back to the user's own request (owner 2026-12-02);
+	// the trial is offered when they really send (offerTrial → TRIAL_STEP)
 	6: {
-		title: 'Отправьте запрос настоящим поставщикам',
-		text: `${TRIAL_DAYS} дней бесплатно — рассылка найденным компаниям, разбор ответов, сравнение. Письма поставщикам уходят только от подтверждённых компаний: так мы защищаем их от спама, и ваши запросы читают, а не отправляют в корзину. Для связи используем номер телефона из регистрации.`,
+		title: 'Теперь вы знаете, как это работает',
+		text: 'Вернитесь к своему запросу: отметьте подходящих поставщиков и нажмите «Отправить запрос». Ответы придут сюда, а сервис разберёт и сравнит их так же, как в примере. Пример останется в списке запросов.',
 		waiting: '',
-		action: `Начать ${TRIAL_DAYS} дней бесплатно`,
+		action: 'Вернуться к моему запросу',
 	},
 }
 
@@ -158,7 +160,18 @@ const busy = ref(false)
 const error = ref('')
 const exitOpen = ref(false)
 
-const current = computed<TourStep | null>(() => STEPS[tour.step.value] ?? null)
+// asked at the first real mailing (not at the end of the tour)
+const TRIAL_STEP: TourStep = {
+	title: 'Отправьте запрос настоящим поставщикам',
+	text: `${TRIAL_DAYS} дней бесплатно — рассылка найденным компаниям, разбор ответов, сравнение.`,
+	waiting: '',
+	action: `Начать ${TRIAL_DAYS} дней бесплатно`,
+}
+const current = computed<TourStep | null>(() =>
+	tour.step.value === TOUR_STEPS && tour.state.value.trialOnly
+		? TRIAL_STEP
+		: STEPS[tour.step.value] ?? null,
+)
 
 // a step that waits for the page (a letter, the analysis) offers a way on
 // after WAIT_LIMIT_MS instead of hanging (owner 2026-12-02)
@@ -304,7 +317,7 @@ async function onAction() {
 		findTarget()?.click()
 		return
 	}
-	if (n === 6) return startTrial()
+	if (n === 6) return tour.state.value.trialOnly ? startTrial() : backToMyRequest()
 	tour.goto(n + 1)
 }
 
@@ -321,6 +334,12 @@ async function createDemo() {
 	} finally {
 		busy.value = false
 	}
+}
+
+async function backToMyRequest() {
+	const source = tour.state.value.sourceRequestId
+	tour.finish()
+	await router.push(source ? `/requests/${source}` : '/requests')
 }
 
 async function startTrial() {
