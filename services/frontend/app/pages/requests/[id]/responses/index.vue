@@ -492,12 +492,16 @@ v-for="req in comparison.requirements" :key="req"
 											class="border-b border-default/50 last:border-0">
 											<td
 												class="sticky left-0 z-10 bg-default px-2 sm:px-3 py-2.5 text-xs font-medium align-top wrap-break-word whitespace-normal w-28 min-w-28 max-w-28 sm:w-auto sm:min-w-0 sm:max-w-56">
+												<!-- any row sorts the suppliers, as on the phone -->
 												<button
-													v-if="isPriceRequirement(req)"
+													v-if="true"
 													type="button"
-													class="text-left hover:text-primary transition-colors"
+													class="inline-flex items-start gap-1 text-left hover:text-primary transition-colors"
+													:class="comparisonSortBy === req ? 'text-primary' : ''"
+													:title="`Сортировать поставщиков: ${req}`"
 													@click="toggleComparisonSort(req)"
 												>
+													<span>
 													<template v-if="positionPriceTitle(req)">
 														<span class="block">{{ UNIT_PRICE_REQUIREMENT }}</span>
 														<span class="block text-[10px] font-normal text-muted mt-0.5">
@@ -507,6 +511,12 @@ v-for="req in comparison.requirements" :key="req"
 													<template v-else>
 														{{ req }}
 													</template>
+													</span>
+													<UIcon
+														v-if="comparisonSortBy === req"
+														:name="comparisonSortAsc ? 'i-lucide-arrow-up-narrow-wide' : 'i-lucide-arrow-down-wide-narrow'"
+														class="mt-0.5 size-3.5 shrink-0"
+													/>
 												</button>
 												<template v-else-if="positionPriceTitle(req)">
 													<span class="block">{{ UNIT_PRICE_REQUIREMENT }}</span>
@@ -2236,11 +2246,21 @@ const priceRequirements = computed(() => {
 	return prioritizePriceRequirements(list)
 })
 
+const STATUS_RANK: Record<string, number> = { met: 0, partial: 1, missing: 2 }
+
 const sortedComparisonSuppliers = computed((): ComparisonSupplier[] => {
 	const list = comparison.value?.suppliers ?? []
 	const sortKey = comparisonSortBy.value
 	if (!sortKey) return list
 	const asc = comparisonSortAsc.value
+	// not a price: who answered first, then met → partial → missing
+	if (!isPriceRequirement(sortKey)) {
+		const rank = (s: ComparisonSupplier) => {
+			const filled = comparisonDisplayValue(s, sortKey) !== '—' ? 0 : 10
+			return filled + (STATUS_RANK[s.statuses?.[sortKey] ?? ''] ?? 3)
+		}
+		return [...list].sort((a, b) => (asc ? rank(a) - rank(b) : rank(b) - rank(a)))
+	}
 	return [...list].sort((a, b) => {
 		const av = a.numeric_values?.[sortKey] ?? null
 		const bv = b.numeric_values?.[sortKey] ?? null

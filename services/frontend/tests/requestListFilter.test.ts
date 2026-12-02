@@ -59,7 +59,7 @@ describe('applyRequestFilter', () => {
 		assert.deepEqual(ids, ['fresh', 'all', 'waiting', 'draft'])
 	})
 	it('created: newest request first', () => {
-		const ids = applyRequestFilter([fresh, draft, allAnswered], { show: 'all', sort: 'created' }).map((r) => r.id)
+		const ids = applyRequestFilter([fresh, draft, allAnswered], { show: 'all', sort: 'created_desc' }).map((r) => r.id)
 		assert.deepEqual(ids, ['all', 'draft', 'fresh'])
 	})
 	it('does not change the input order', () => {
@@ -73,7 +73,7 @@ describe('isFilterChanged', () => {
 	it('default is not a change', () => {
 		assert.equal(isFilterChanged(DEFAULT_REQUEST_FILTER), false)
 		assert.equal(isFilterChanged({ show: 'new', sort: 'activity' }), true)
-		assert.equal(isFilterChanged({ show: 'all', sort: 'created' }), true)
+		assert.equal(isFilterChanged({ show: 'all', sort: 'created_desc' }), true)
 	})
 })
 

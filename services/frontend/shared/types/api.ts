@@ -730,6 +730,8 @@ export interface RequestResponse {
 	is_first_request?: boolean;
 	/** searching · draft · collecting · analysis · chosen · closed */
 	stage?: string | null;
+	/** the stage set by hand; null = automatic */
+	stage_override?: string | null;
 	/** newest supplier letter: address, time, first words */
 	last_reply_from?: string | null;
 	last_reply_at?: string | null;
@@ -753,6 +755,8 @@ export interface RequestHistoryPageResponse {
 	size: number;
 	has_more: boolean;
 	group: RequestHistoryGroup;
+	/** group=all: every request after the filter, for numbered pages */
+	total?: number | null;
 }
 
 export interface RequestSupplierResponse {

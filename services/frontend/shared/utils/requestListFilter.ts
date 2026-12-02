@@ -1,12 +1,18 @@
 /**
- * Phone requests list: what the filter sheet shows and how it sorts.
- * Active / closed come from the server (two history groups); the rest
- * narrows the loaded page.
+ * Requests list: what «Показать» and the sort icon offer. The server filters,
+ * sorts and pages (group=all, sort, show); applyRequestFilter is kept for
+ * lists already loaded in full.
  */
 import type { RequestResponse, SubscriptionResponse } from '../types/api.ts'
 
 export type RequestShow = 'all' | 'new' | 'waiting' | 'draft'
-export type RequestSort = 'activity' | 'created'
+export type RequestSort =
+	| 'activity'
+	| 'created_desc'
+	| 'created_asc'
+	| 'name_asc'
+	| 'name_desc'
+	| 'stage'
 
 export interface RequestListFilter {
 	show: RequestShow
@@ -22,9 +28,13 @@ export const REQUEST_SHOW_OPTIONS: { value: RequestShow; label: string }[] = [
 	{ value: 'draft', label: 'Не отправлены' },
 ]
 
-export const REQUEST_SORT_OPTIONS: { value: RequestSort; label: string }[] = [
-	{ value: 'activity', label: 'По новым ответам' },
-	{ value: 'created', label: 'По дате создания' },
+export const REQUEST_SORT_OPTIONS: { value: RequestSort; label: string; icon: string }[] = [
+	{ value: 'activity', label: 'По новым ответам', icon: 'i-lucide-inbox' },
+	{ value: 'created_desc', label: 'Сначала новые', icon: 'i-lucide-calendar-arrow-down' },
+	{ value: 'created_asc', label: 'Сначала старые', icon: 'i-lucide-calendar-arrow-up' },
+	{ value: 'name_asc', label: 'По названию А→Я', icon: 'i-lucide-arrow-down-a-z' },
+	{ value: 'name_desc', label: 'По названию Я→А', icon: 'i-lucide-arrow-up-z-a' },
+	{ value: 'stage', label: 'По статусу', icon: 'i-lucide-list-checks' },
 ]
 
 const NOT_SENT = new Set(['draft', 'searching', 'active'])
@@ -53,7 +63,7 @@ function activityTime(r: RequestResponse): number {
 /** Requests with new answers first, then the freshest answer or request. */
 export function applyRequestFilter(items: RequestResponse[], f: RequestListFilter): RequestResponse[] {
 	const kept = items.filter((r) => matchesShow(r, f.show))
-	if (f.sort === 'created') {
+	if (f.sort === 'created_desc') {
 		return [...kept].sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0))
 	}
 	return [...kept].sort((a, b) => {

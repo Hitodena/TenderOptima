@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -252,6 +252,8 @@ class RequestResponse(BaseModel):
         ),
     ] = None
 
+    # set by hand (draft / collecting / analysis); None = automatic
+    stage_override: str | None = None
     stage: Annotated[
         str | None,
         Field(
@@ -471,6 +473,8 @@ class RequestHistoryPageResponse(BaseModel):
     size: int = Field(ge=1, le=100)
     has_more: bool
     group: RequestHistoryGroup
+    # group=all: every request after the filter, for «1 2 3 …» pages
+    total: int | None = None
 
 
 class ImportedPositionResponse(BaseModel):
@@ -487,3 +491,9 @@ class PositionsImportResponse(BaseModel):
     sheet: str
     positions: list[ImportedPositionResponse]
     warnings: list[str] = []
+
+
+class RequestStageUpdate(BaseModel):
+    """Stage by hand: draft, collecting, analysis or closed; null = automatic."""
+
+    stage: Literal["draft", "collecting", "analysis", "closed"] | None = None

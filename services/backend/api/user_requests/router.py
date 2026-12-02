@@ -42,6 +42,7 @@ from backend.api.user_requests.schemas import (
     RequestFromBookmarksCreate,
     RequestHistoryPageResponse,
     RequestResponse,
+    RequestStageUpdate,
     RequestUpdate,
     SearchQueuedResponse,
 )
@@ -79,7 +80,12 @@ from backend.utils.reminder import (
     REMINDER_AFTER_WORKING_DAYS,
     add_working_days,
 )
-from backend.utils.request_stage import request_stage
+from backend.utils.request_list import (
+    RequestShow,
+    RequestSort,
+    sort_and_filter,
+)
+from backend.utils.request_stage import RequestStage, request_stage
 from backend.utils.upload_validation import reject_legacy_doc_upload
 
 router = APIRouter(prefix="/requests", tags=["Requests"])
@@ -112,6 +118,7 @@ async def _request_responses_with_stats(
                 letters_sent=stats.get(r.id, empty_stats)[4],
                 has_analysed_answer=r.id in analysed,
                 has_winner=r.id in winners,
+                override=getattr(r, "stage_override", None),
             ).value,
             last_reply=last_replies.get(r.id),
             supplier_messages_total=stats.get(r.id, empty_stats)[0],
@@ -369,8 +376,29 @@ async def get_request_history(
             description="Search in query and delivery_region",
         ),
     ] = None,
+    sort: Annotated[RequestSort, Query()] = RequestSort.ACTIVITY,
+    show: Annotated[RequestShow, Query()] = RequestShow.ALL,
 ) -> RequestHistoryPageResponse:
-    """Return a page of requests for the active or closed history tab."""
+    """Return a page of requests for the active or closed history tab.
+
+    group=all: filter and sort over all of the user's requests, then the
+    page; ``total`` counts them for numbered pages.
+    """
+    if group == RequestHistoryGroup.ALL:
+        rows, _ = await RequestDAO.get_history_page_by_user(
+            session, current_user.id, group, page=1, size=10_000, search=q
+        )
+        every = await _request_responses_with_stats(session, rows)
+        ordered = sort_and_filter(every, show, sort)
+        start = (page - 1) * size
+        return RequestHistoryPageResponse(
+            items=ordered[start : start + size],
+            page=page,
+            size=size,
+            has_more=start + size < len(ordered),
+            group=group,
+            total=len(ordered),
+        )
     rows, has_more = await RequestDAO.get_history_page_by_user(
         session,
         current_user.id,
@@ -925,3 +953,48 @@ async def import_positions(
         ],
         warnings=parsed.warnings,
     )
+
+
+@router.patch(
+    "/{request_id}/stage",
+    response_model=RequestResponse,
+    summary="Set the request stage by hand, or back to automatic",
+)
+async def set_request_stage(
+    request_id: uuid.UUID,
+    body: RequestStageUpdate,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> RequestResponse:
+    """Черновик / Сбор КП / Анализ by hand; «Закрыт» closes for real.
+
+    ``stage=None`` — automatic again. «Выбран поставщик» comes only from
+    choosing the winner (then «Письмо остальным» works).
+    """
+    request = await get_request_or_404(request_id, session, current_user)
+    target = body.stage
+    if target == RequestStage.CHOSEN.value:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="«Выбран поставщик» ставится выбором победителя в сравнении",
+        )
+    fields: dict = {}
+    if target == RequestStage.CLOSED.value:
+        fields = {"status": RequestStatus.CLOSED.value, "stage_override": None}
+    else:
+        if request.status == RequestStatus.CLOSED:
+            # reopened: back to work, the letters decide which status
+            sent = await EmailMessageDAO.get_message_stats_for_requests(
+                session, [request.id]
+            )
+            letters = sent.get(request.id, (0, 0, 0, 0, 0))[4]
+            fields["status"] = (
+                RequestStatus.COMPLETED.value
+                if letters > 0
+                else RequestStatus.ACTIVE.value
+            )
+        fields["stage_override"] = target
+    await RequestDAO.update_fields(session, request_id, **fields)
+    fresh = await get_request_or_404(request_id, session, current_user)
+    rows = await _request_responses_with_stats(session, [fresh])
+    return rows[0]

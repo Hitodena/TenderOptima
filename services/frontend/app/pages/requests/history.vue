@@ -8,6 +8,16 @@
 				search-placeholder="Поиск по запросам"
 			>
 				<template #actions>
+					<UDropdownMenu :items="sortMenu" :content="{ align: 'end' }">
+						<UButton
+							color="neutral"
+							variant="ghost"
+							size="lg"
+							icon="i-lucide-arrow-up-down"
+							class="shrink-0"
+							aria-label="Сортировка"
+						/>
+					</UDropdownMenu>
 					<UButton
 						color="neutral"
 						variant="ghost"
@@ -43,22 +53,9 @@
 								>{{ o.label }}</UButton>
 							</div>
 						</div>
-						<div>
-							<p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Сортировка</p>
-							<div class="flex flex-wrap gap-2">
-								<UButton
-									v-for="o in REQUEST_SORT_OPTIONS"
-									:key="o.value"
-									:color="listFilter.sort === o.value ? 'primary' : 'neutral'"
-									:variant="listFilter.sort === o.value ? 'soft' : 'outline'"
-									class="rounded-full"
-									@click="listFilter.sort = o.value"
-								>{{ o.label }}</UButton>
-							</div>
-						</div>
 						<div class="flex gap-2 pt-2">
 							<UButton color="neutral" variant="soft" size="lg" class="flex-1 justify-center" @click="resetFilter">Сбросить</UButton>
-							<UButton size="lg" class="flex-1 justify-center" @click="filterOpen = false">Показать {{ visibleItems.length }}</UButton>
+							<UButton size="lg" class="flex-1 justify-center" @click="filterOpen = false">Показать</UButton>
 						</div>
 					</div>
 				</template>
@@ -67,7 +64,7 @@
 				v-if="filterActive"
 				class="-mx-4 mb-1 flex items-center justify-between border-b border-default/60 px-4 py-2 text-[13px] text-muted md:hidden"
 			>
-				<span>{{ filterLabel }} · {{ visibleItems.length }}</span>
+				<span>{{ filterLabel }} · {{ total }}</span>
 				<button type="button" class="font-semibold text-primary" @click="resetFilter">Сбросить</button>
 			</div>
 
@@ -110,13 +107,17 @@
 					class="rounded-full"
 					@click="() => { listFilter.show = o.value }"
 				>{{ o.label }}</UButton>
-				<USelect
-					v-model="listFilter.sort"
-					:items="REQUEST_SORT_OPTIONS"
-					size="sm"
-					class="ml-auto w-48"
-					aria-label="Сортировка"
-				/>
+				<UDropdownMenu :items="sortMenu" :content="{ align: 'end' }">
+					<UButton
+						size="sm"
+						color="neutral"
+						variant="ghost"
+						icon="i-lucide-arrow-up-down"
+						class="ml-auto"
+						:label="currentSortLabel"
+						aria-label="Сортировка"
+					/>
+				</UDropdownMenu>
 			</div>
 
 			<div v-if="loadingHistory" class="space-y-3">
@@ -210,9 +211,13 @@
 							</span>
 							<span v-else class="mt-0.5 block truncate text-xs text-muted">{{ titleCaseWords(req.delivery_region) }}</span>
 						</NuxtLink>
-						<span class="flex items-center gap-1.5 text-xs text-muted">
-							<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStageColor(req))" />
-							{{ getRequestStageLabel(req) }}
+						<span class="relative z-10 flex items-center text-xs text-muted">
+							<RequestsRequestStageMenu :request="req" @updated="(r) => onStageUpdated(r)">
+								<template #default="{ label, color }">
+									<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(color)" />
+									<span class="ml-1.5">{{ label }}</span>
+								</template>
+							</RequestsRequestStageMenu>
 						</span>
 						<span class="truncate text-xs text-muted tabular-nums">{{ showMessageStats(req) ? compactStatsLabel(req) : '' }}</span>
 						<span class="text-right text-xs text-muted tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
@@ -225,7 +230,6 @@
 									icon="i-lucide-copy"
 									aria-label="Повторить запрос"
 									:loading="repeatingId === req.id"
-									class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
 									@click.stop="repeatRequest(req)"
 								/>
 							</UTooltip>
@@ -255,16 +259,21 @@
 					</div>
 				</div>
 
-				<div ref="sentinel" class="h-4 mt-2" />
-
-				<div v-if="loadingMore" class="flex justify-center py-4">
-					<UIcon name="i-lucide-loader" class="w-5 h-5 text-muted animate-spin" />
+				<!-- pages of 50 on phones and computers -->
+				<div v-if="total > PAGE_SIZE" class="mt-4 flex flex-col items-center gap-2">
+					<UPagination
+						v-model:page="page"
+						:total="total"
+						:items-per-page="PAGE_SIZE"
+						:sibling-count="1"
+						show-edges
+						size="sm"
+					/>
+					<p class="text-xs text-muted tabular-nums">
+						Показаны {{ (page - 1) * PAGE_SIZE + 1 }}–{{ Math.min(page * PAGE_SIZE, total) }} из {{ total }}
+					</p>
 				</div>
 
-
-				<p v-if="!hasMore && items.length > PAGE_SIZE" class="text-center text-xs text-muted py-4">
-					Все запросы загружены
-				</p>
 				<p v-if="quota" class="py-4 text-center text-xs text-muted md:hidden">
 					{{ quota }}
 					<NuxtLink :to="subscriptionPath" class="ml-1 font-semibold text-primary">Тарифы</NuxtLink>
@@ -294,7 +303,6 @@ import {
 import { getApiErrorDetail } from '#shared/utils/apiError'
 import { titleCaseWords } from '#shared/utils/textFormat'
 import {
-	applyRequestFilter,
 	DEFAULT_REQUEST_FILTER,
 	isFilterChanged,
 	quotaLine,
@@ -319,7 +327,16 @@ const filterLabel = computed(() => {
 	if (listFilter.sort !== DEFAULT_REQUEST_FILTER.sort) parts.push(REQUEST_SORT_OPTIONS.find((o) => o.value === listFilter.sort)!.label)
 	return parts.join(' · ')
 })
-const visibleItems = computed(() => applyRequestFilter(items.value, listFilter))
+// the server filters, sorts and cuts the page
+const visibleItems = computed(() => items.value)
+const currentSortLabel = computed(() => REQUEST_SORT_OPTIONS.find((o) => o.value === listFilter.sort)?.label ?? 'Сортировка')
+const sortMenu = computed(() => [REQUEST_SORT_OPTIONS.map((o) => ({
+	label: o.label,
+	icon: o.icon,
+	type: 'checkbox' as const,
+	checked: listFilter.sort === o.value,
+	onSelect: () => { listFilter.sort = o.value },
+}))])
 const quota = computed(() => quotaLine(user.value?.subscription))
 const subscriptionPath = computed(() => subscriptionPlansPath())
 
@@ -386,19 +403,17 @@ function openRequest(req: RequestResponse) {
 	navigateTo(requestLink(req))
 }
 
-const PAGE_SIZE = 10
+const PAGE_SIZE = 50
 const SEARCH_DEBOUNCE_MS = 300
 
 const items = ref<RequestResponse[]>([])
 const loadingHistory = ref(true)
-const loadingMore = ref(false)
 const page = ref(1)
-const hasMore = ref(false)
+const total = ref(0)
 const search = ref('')
 const searchQuery = ref('')
 const confirmCloseId = ref<string | null>(null)
 const closingId = ref<string | null>(null)
-const sentinel = ref<HTMLElement | null>(null)
 let fetchGeneration = 0
 
 // phones: "12.11" this year, "12.11.25" otherwise
@@ -424,17 +439,10 @@ const emptyMessage = computed(() => {
 	return 'Запросов пока нет'
 })
 
-async function fetchPage(nextPage: number, append: boolean) {
-	if (append) {
-		if (!hasMore.value || loadingMore.value) return
-		loadingMore.value = true
-	} else {
-		fetchGeneration += 1
-		loadingMore.value = false
-		loadingHistory.value = true
-	}
+async function fetchPage(nextPage: number) {
+	fetchGeneration += 1
+	loadingHistory.value = true
 	const generation = fetchGeneration
-
 	try {
 		const q = searchQuery.value.trim()
 		const res = await get<RequestHistoryPageResponse>('/requests/history', {
@@ -442,45 +450,30 @@ async function fetchPage(nextPage: number, append: boolean) {
 				group: RequestHistoryGroup.ALL,
 				page: nextPage,
 				size: PAGE_SIZE,
+				sort: listFilter.sort,
+				show: listFilter.show,
 				...(q ? { q } : {}),
 			},
 		})
 		if (generation !== fetchGeneration) return
-		items.value = append ? [...items.value, ...res.items] : res.items
+		items.value = res.items
+		total.value = res.total ?? res.items.length
 		page.value = res.page
-		hasMore.value = res.has_more
+		// a page past the end (after a filter or a close): the last one
+		if (!res.items.length && nextPage > 1 && total.value > 0) {
+			void fetchPage(Math.ceil(total.value / PAGE_SIZE))
+		}
 	} catch {
 		if (generation !== fetchGeneration) return
-		if (!append) {
-			items.value = []
-			hasMore.value = false
-		}
+		items.value = []
+		total.value = 0
 	} finally {
-		if (generation === fetchGeneration) {
-			loadingHistory.value = false
-			loadingMore.value = false
-			await nextTick()
-			maybeLoadMoreIfSentinelVisible()
-		}
+		if (generation === fetchGeneration) loadingHistory.value = false
 	}
-}
-
-function maybeLoadMoreIfSentinelVisible() {
-	const el = sentinel.value
-	if (!el || !hasMore.value || loadingMore.value || loadingHistory.value) return
-	const rect = el.getBoundingClientRect()
-	const visible = rect.top < window.innerHeight && rect.bottom > 0
-	if (visible) {
-		void fetchPage(page.value + 1, true)
-	}
-}
-
-function loadMore() {
-	void fetchPage(page.value + 1, true)
 }
 
 onMounted(() => {
-	void fetchPage(1, false)
+	void fetchPage(1)
 })
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -492,7 +485,19 @@ watch(search, (value) => {
 })
 
 watch(searchQuery, () => {
-	void fetchPage(1, false)
+	void fetchPage(1)
+})
+
+// another filter or sort: from the first page
+watch(() => [listFilter.show, listFilter.sort], () => {
+	void fetchPage(1)
+})
+
+// page buttons: load that page and go to the top of the list
+watch(page, (p, old) => {
+	if (loadingHistory.value || p === old) return
+	void fetchPage(p)
+	if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 })
 
 onMounted(() => {
@@ -507,6 +512,11 @@ async function handleCloseClick(id: string) {
 		return
 	}
 	await closeRequest(id)
+}
+
+// the stage menu in a row: put the new status in place
+function onStageUpdated(updated: RequestResponse) {
+	items.value = items.value.map((r) => (r.id === updated.id ? { ...r, ...updated } : r))
 }
 
 // «Повторить запрос»: a new request with the old letter and suppliers;
@@ -546,17 +556,4 @@ async function closeRequest(id: string) {
 	}
 }
 
-onMounted(() => {
-	const observer = new IntersectionObserver((entries) => {
-		const entry = entries[0]
-		if (entry?.isIntersecting && hasMore.value && !loadingMore.value && !loadingHistory.value) {
-			loadMore()
-		}
-	}, { threshold: 0.1 })
-
-	watch(sentinel, (el, _prev, onCleanup) => {
-		if (el) observer.observe(el)
-		onCleanup(() => observer.disconnect())
-	}, { immediate: true })
-})
 </script>

@@ -25,8 +25,12 @@
 				<div class="min-w-0 flex-1 py-0.5">
 					<h1 class="line-clamp-2 text-[17px] leading-tight font-semibold text-highlighted">{{ request.query }}</h1>
 					<p class="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted">
-						<span class="size-1.5 shrink-0 rounded-full" :class="requestStatusDotClass" />
-						<span class="shrink-0">{{ statusLabel }}</span>
+						<RequestsRequestStageMenu :request="request" @updated="onStageUpdated">
+							<template #default="{ label }">
+								<span class="size-1.5 shrink-0 rounded-full" :class="requestStatusDotClass" />
+								<span class="shrink-0">{{ label }}</span>
+							</template>
+						</RequestsRequestStageMenu>
 						<span class="shrink-0">· {{ formatDate(request.created_at) }}</span>
 						<span v-if="request.delivery_region" class="truncate">· {{ titleCaseWords(request.delivery_region) }}</span>
 					</p>
@@ -41,6 +45,17 @@
 					label="Ответы"
 					class="mt-0.5 shrink-0 rounded-full"
 				/>
+				<UButton
+					v-if="!request.is_demo"
+					color="neutral"
+					variant="ghost"
+					size="lg"
+					icon="i-lucide-copy"
+					class="shrink-0"
+					aria-label="Повторить запрос"
+					:loading="repeatingId === request.id"
+					@click="repeatRequest(request.id)"
+				/>
 			</div>
 
 			<div class="mb-5 hidden flex-row items-start justify-between gap-4 sm:mb-6 sm:flex">
@@ -52,7 +67,13 @@ to="/requests/history" variant="ghost" color="neutral" size="sm"
 					</UButton>
 					<div class="flex items-center gap-x-3 gap-y-1.5 mb-1 flex-wrap">
 						<h1 class="text-xl font-bold leading-tight text-highlighted break-words sm:text-2xl sm:truncate">{{ request.query }}</h1>
-						<UBadge :color="statusColor" variant="subtle" size="lg">{{ statusLabel }}</UBadge>
+						<RequestsRequestStageMenu :request="request" @updated="onStageUpdated">
+							<template #default="{ label, color, manual }">
+								<UBadge :color="color" variant="subtle" size="lg">
+									{{ label }}<span v-if="manual" class="ml-1 opacity-70">· вручную</span>
+								</UBadge>
+							</template>
+						</RequestsRequestStageMenu>
 					</div>
 					<div class="flex items-center gap-3 text-sm text-muted flex-wrap">
 						<span class="flex items-center gap-1">
@@ -66,12 +87,27 @@ to="/requests/history" variant="ghost" color="neutral" size="sm"
 					</div>
 				</div>
 
+<div class="flex shrink-0 items-center gap-2">
+				<UButton
+					v-if="!request.is_demo"
+					color="neutral"
+					variant="outline"
+					size="lg"
+					leading-icon="i-lucide-copy"
+					class="shrink-0"
+					:loading="repeatingId === request.id"
+					title="Новый запрос с тем же письмом и поставщиками"
+					@click="repeatRequest(request.id)"
+				>
+					Повторить запрос
+				</UButton>
 				<UButton
 					v-if="request.status === RequestStatus.QUEUED || request.status === RequestStatus.COMPLETED || request.status === RequestStatus.CLOSED"
 					variant="outline" color="neutral" leading-icon="i-lucide-inbox" :to="`/requests/${id}/responses`"
 					size="lg" class="shrink-0 justify-center max-sm:min-h-12">
 					Ответы поставщиков
 				</UButton>
+				</div>
 			</div>
 
 			<UAlert
@@ -620,10 +656,9 @@ v-else size="sm" color="error" variant="ghost" icon="i-lucide-trash-2"
 </template>
 
 <script lang="ts" setup>
-import type { RequestSupplierResponse, SubscriptionResponse, Supplier, UserResponse } from '#shared/types'
+import type { RequestResponse, RequestSupplierResponse, SubscriptionResponse, Supplier, UserResponse } from '#shared/types'
 import {
 	getRequestStageColor,
-	getRequestStageLabel,
 	getSupplierStatusColor,
 	getSupplierStatusLabel,
 	RequestStatus,
@@ -856,7 +891,12 @@ const testPlanLockedMessage = computed(() =>
 	testPlanLockedSuppliersMessage(subscription.value, testPlanLockedCount.value),
 )
 const statusColor = computed(() => getRequestStageColor({ status: request.value?.status ?? '', stage: request.value?.stage }))
-const statusLabel = computed(() => getRequestStageLabel({ status: request.value?.status ?? '', stage: request.value?.stage }))
+// the stage menu returns the request with its new status
+function onStageUpdated(updated: RequestResponse) {
+	if (request.value) request.value = { ...request.value, ...updated }
+}
+
+const { repeatingId, repeatRequest } = useRepeatRequest()
 const requestStatusDotClass = computed(() => ({
 	success: 'bg-success',
 	warning: 'bg-warning',

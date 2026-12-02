@@ -43,6 +43,9 @@ class Request(IDMixinUUID, TimestampMixin, Base):
     reminder_sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # the stage the buyer set by hand (draft / collecting / analysis);
+    # NULL = worked out from what happened (utils.request_stage)
+    stage_override: Mapped[str | None] = mapped_column(nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="requests")  # type: ignore # noqa: F821
     request_suppliers: Mapped[list["RequestSupplier"]] = relationship(  # noqa: F821 # type: ignore

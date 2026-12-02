@@ -21,17 +21,29 @@ class RequestStage(StrEnum):
     CLOSED = "closed"  # «Закрыт» — the buyer closed the request
 
 
+# stages the buyer may set by hand; «Выбран» only by choosing the winner,
+# «Закрыт» closes the request for real (see the stage endpoint)
+MANUAL_STAGES = (
+    RequestStage.DRAFT,
+    RequestStage.COLLECTING,
+    RequestStage.ANALYSIS,
+)
+
+
 def request_stage(
     status: str,
     *,
     letters_sent: int,
     has_analysed_answer: bool,
     has_winner: bool,
+    override: str | None = None,
 ) -> RequestStage:
     if status == RequestStatus.CLOSED:
         return RequestStage.CLOSED
     if has_winner:
         return RequestStage.CHOSEN
+    if override in {s.value for s in MANUAL_STAGES}:
+        return RequestStage(override)
     if has_analysed_answer:
         return RequestStage.ANALYSIS
     if status == RequestStatus.SEARCHING:

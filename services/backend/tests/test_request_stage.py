@@ -51,3 +51,64 @@ def test_a_winner_means_chosen() -> None:
 def test_closed_wins_over_everything() -> None:
     assert stage(S.CLOSED) == St.CLOSED
     assert stage(S.CLOSED, sent=5, analysed=True, winner=True) == St.CLOSED
+
+
+def test_a_stage_set_by_hand_is_shown() -> None:
+    assert (
+        request_stage(
+            S.COMPLETED,
+            letters_sent=5,
+            has_analysed_answer=True,
+            has_winner=False,
+            override="collecting",
+        )
+        == St.COLLECTING
+    )
+    assert (
+        request_stage(
+            S.ACTIVE,
+            letters_sent=0,
+            has_analysed_answer=False,
+            has_winner=False,
+            override="analysis",
+        )
+        == St.ANALYSIS
+    )
+
+
+def test_by_hand_never_hides_the_winner_or_the_close() -> None:
+    assert (
+        request_stage(
+            S.COMPLETED,
+            letters_sent=5,
+            has_analysed_answer=True,
+            has_winner=True,
+            override="draft",
+        )
+        == St.CHOSEN
+    )
+    assert (
+        request_stage(
+            S.CLOSED,
+            letters_sent=5,
+            has_analysed_answer=True,
+            has_winner=False,
+            override="analysis",
+        )
+        == St.CLOSED
+    )
+
+
+@pytest.mark.parametrize("bad", ["chosen", "closed", "nonsense", ""])
+def test_chosen_and_closed_cannot_be_set_as_a_label(bad) -> None:
+    # «Выбран» only through the winner, «Закрыт» only by closing
+    assert (
+        request_stage(
+            S.COMPLETED,
+            letters_sent=5,
+            has_analysed_answer=False,
+            has_winner=False,
+            override=bad,
+        )
+        == St.COLLECTING
+    )
