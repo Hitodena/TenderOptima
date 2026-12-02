@@ -151,8 +151,8 @@
 								{{ req.last_reply_preview }}
 							</span>
 							<span class="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-								<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStatusColor(req.status))" />
-								<span class="shrink-0">{{ getRequestStatusLabel(req.status) }}</span>
+								<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStageColor(req))" />
+								<span class="shrink-0">{{ getRequestStageLabel(req) }}</span>
 								<span v-if="showMessageStats(req)" class="truncate">· {{ compactStatsLabel(req) }}</span>
 								<span
 									v-if="hasUnreadMessages(req)"
@@ -211,8 +211,8 @@
 							<span v-else class="mt-0.5 block truncate text-xs text-muted">{{ titleCaseWords(req.delivery_region) }}</span>
 						</NuxtLink>
 						<span class="flex items-center gap-1.5 text-xs text-muted">
-							<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStatusColor(req.status))" />
-							{{ getRequestStatusLabel(req.status) }}
+							<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStageColor(req))" />
+							{{ getRequestStageLabel(req) }}
 						</span>
 						<span class="truncate text-xs text-muted tabular-nums">{{ showMessageStats(req) ? compactStatsLabel(req) : '' }}</span>
 						<span class="text-right text-xs text-muted tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
@@ -286,8 +286,8 @@
 import type { RequestHistoryPageResponse, RequestResponse } from '#shared/types'
 import {
 	badgeDotClass,
-	getRequestStatusColor,
-	getRequestStatusLabel,
+	getRequestStageColor,
+	getRequestStageLabel,
 	RequestHistoryGroup,
 	RequestStatus,
 } from '#shared/types'

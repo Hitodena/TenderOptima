@@ -585,10 +585,12 @@ const error = ref<string | null>(null)
 const { public: publicConfig } = useRuntimeConfig()
 const MAX_UPLOAD_FILES = publicConfig.maxUploadFiles as number
 const MAX_UPLOAD_SIZE = publicConfig.maxRequestUploadSize as number
+const MAX_LETTER_ATTACHMENTS_SIZE = 25 * 1024 * 1024
 
 const uploadDescription = computed(() => {
     const sizeMb = Math.round(MAX_UPLOAD_SIZE / 1024 / 1024)
-    return `До ${MAX_UPLOAD_FILES} файлов (PDF, DOCX, XLS/XLSX, TXT, JPG/PNG/WEBP), до ${sizeMb} МБ каждый`
+    const letterMb = Math.round(MAX_LETTER_ATTACHMENTS_SIZE / 1024 / 1024)
+    return `До ${MAX_UPLOAD_FILES} файлов (PDF, DOCX, XLS/XLSX, TXT, JPG/PNG/WEBP), до ${sizeMb} МБ каждый, вместе до ${letterMb} МБ`
 })
 
 const emailQuotaConfirmHint = computed(() => {
@@ -806,6 +808,17 @@ function handleFilesUpdate(newFiles: File[] | null | undefined) {
             color: "warning",
         })
         filtered = filtered.slice(0, MAX_UPLOAD_FILES)
+    }
+
+    // all files go in one letter: together no more than the letter limit
+    const total = filtered.reduce((sum, f) => sum + f.size, 0)
+    if (total > MAX_LETTER_ATTACHMENTS_SIZE) {
+        toast.add({
+            title: `Вместе больше ${Math.round(MAX_LETTER_ATTACHMENTS_SIZE / 1024 / 1024)} МБ`,
+            description: "Почта поставщика может не принять такое письмо. Уменьшите или уберите файл.",
+            color: "error",
+        })
+        return
     }
 
     filesToUpload.value = filtered

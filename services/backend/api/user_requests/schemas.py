@@ -252,6 +252,17 @@ class RequestResponse(BaseModel):
         ),
     ] = None
 
+    stage: Annotated[
+        str | None,
+        Field(
+            description=(
+                "Where the request is for the buyer: searching, draft, "
+                "collecting, analysis, chosen, closed"
+            ),
+            examples=["collecting"],
+        ),
+    ] = None
+
     @classmethod
     def from_model(
         cls,
@@ -264,6 +275,7 @@ class RequestResponse(BaseModel):
         supplier_messages_sent: int = 0,
         is_first_request: bool = False,
         last_reply: object | None = None,
+        stage: str | None = None,
     ) -> "RequestResponse":
         """Build response from ORM row plus optional message aggregates."""
         base = cls.model_validate(request)
@@ -282,6 +294,7 @@ class RequestResponse(BaseModel):
                 ),
                 "supplier_messages_sent": supplier_messages_sent,
                 "is_first_request": is_first_request,
+                "stage": stage,
             }
         )
 

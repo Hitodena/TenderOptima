@@ -90,6 +90,8 @@ class Config(BaseSettings):
     upload_dir: str = "/app/uploads"
     max_upload_files: int = 2
     max_upload_size: int = 20 * 1024 * 1024
+    # all files of one letter together: bigger letters bounce at many mailboxes
+    max_letter_attachments_size: int = 25 * 1024 * 1024
     max_tz_upload_size: int = 100 * 1024 * 1024
     max_idea_upload_files: int = 10
     max_idea_upload_size: int = 5 * 1024 * 1024

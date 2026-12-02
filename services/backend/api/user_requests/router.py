@@ -72,6 +72,7 @@ from backend.utils.reminder import (
     REMINDER_AFTER_WORKING_DAYS,
     add_working_days,
 )
+from backend.utils.request_stage import request_stage
 from backend.utils.upload_validation import reject_legacy_doc_upload
 
 router = APIRouter(prefix="/requests", tags=["Requests"])
@@ -91,11 +92,20 @@ async def _request_responses_with_stats(
     last_replies = await EmailMessageDAO.get_last_replies_for_requests(
         session, ids
     )
+    analysed, winners = await EmailMessageDAO.get_stage_flags_for_requests(
+        session, ids
+    )
     empty_stats = (0, 0, 0, 0, 0)
     is_first = total_count == 1
     return [
         RequestResponse.from_model(
             r,
+            stage=request_stage(
+                r.status,
+                letters_sent=stats.get(r.id, empty_stats)[4],
+                has_analysed_answer=r.id in analysed,
+                has_winner=r.id in winners,
+            ).value,
             last_reply=last_replies.get(r.id),
             supplier_messages_total=stats.get(r.id, empty_stats)[0],
             supplier_messages_incoming=stats.get(r.id, empty_stats)[1],
@@ -513,6 +523,21 @@ async def upload_attachments(
                 detail=f"File {file.filename} exceeds max upload size",
             )
 
+    # the letter carries every file of the request: keep it under the limit
+    letter_size = attachments_total_size(existing_paths) + sum(
+        file.size or 0 for file in files
+    )
+    if letter_size > config.max_letter_attachments_size:
+        limit_mb = config.max_letter_attachments_size // (1024 * 1024)
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=(
+                f"Вложения письма вместе больше {limit_mb} МБ — "
+                "почта поставщика может не принять такое письмо"
+            ),
+        )
+
+    for file in files:
         if (
             file.content_type
             and file.content_type not in ALLOWED_CONTENT_TYPES
@@ -829,3 +854,14 @@ async def repeat_request_endpoint(
         new_request_id=str(new.id),
     )
     return RequestResponse.model_validate(new)
+
+
+def attachments_total_size(paths: list[str]) -> int:
+    """Bytes of the request's files already on disk (missing ones count 0)."""
+    total = 0
+    for raw in paths:
+        try:
+            total += Path(raw).stat().st_size
+        except OSError:
+            continue
+    return total

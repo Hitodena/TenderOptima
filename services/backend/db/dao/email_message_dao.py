@@ -12,10 +12,11 @@ from backend.db.models import (
     EmailMessage,
     Request,
     RequestSupplier,
+    ResponseAnalysis,
     Supplier,
     User,
 )
-from backend.enums import EmailMessageDirection
+from backend.enums import EmailMessageDirection, TZAnalysisRunStatus
 from backend.schemas.thread import ThreadSummaryRow, is_thread_unread
 from backend.utils.email_content import NOT_DIALOGUE_KINDS
 
@@ -574,6 +575,41 @@ class EmailMessageDAO(BaseDAO[EmailMessage]):
                 request_id=request_id,
             )
             raise
+
+    @classmethod
+    async def get_stage_flags_for_requests(
+        cls,
+        session: AsyncSession,
+        request_ids: list[uuid.UUID],
+    ) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
+        """Requests with an analysed answer, and requests with a winner."""
+        if not request_ids:
+            return set(), set()
+        analysed_stmt = (
+            select(RequestSupplier.request_id)
+            .select_from(ResponseAnalysis)
+            .join(cls.model, ResponseAnalysis.response_id == cls.model.id)
+            .join(
+                RequestSupplier,
+                cls.model.request_supplier_id == RequestSupplier.id,
+            )
+            .where(
+                RequestSupplier.request_id.in_(request_ids),
+                ResponseAnalysis.status == TZAnalysisRunStatus.ACTIVE.value,
+            )
+            .distinct()
+        )
+        winner_stmt = (
+            select(RequestSupplier.request_id)
+            .where(
+                RequestSupplier.request_id.in_(request_ids),
+                RequestSupplier.is_winner.is_(True),
+            )
+            .distinct()
+        )
+        analysed = set((await session.execute(analysed_stmt)).scalars().all())
+        winners = set((await session.execute(winner_stmt)).scalars().all())
+        return analysed, winners
 
     @classmethod
     async def get_message_stats_for_requests(

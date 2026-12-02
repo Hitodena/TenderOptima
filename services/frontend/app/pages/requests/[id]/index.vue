@@ -622,8 +622,8 @@ v-else size="sm" color="error" variant="ghost" icon="i-lucide-trash-2"
 <script lang="ts" setup>
 import type { RequestSupplierResponse, SubscriptionResponse, Supplier, UserResponse } from '#shared/types'
 import {
-	getRequestStatusColor,
-	getRequestStatusLabel,
+	getRequestStageColor,
+	getRequestStageLabel,
 	getSupplierStatusColor,
 	getSupplierStatusLabel,
 	RequestStatus,
@@ -855,8 +855,8 @@ const testPlanLockedCount = computed(() => {
 const testPlanLockedMessage = computed(() =>
 	testPlanLockedSuppliersMessage(subscription.value, testPlanLockedCount.value),
 )
-const statusColor = computed(() => getRequestStatusColor(request.value?.status ?? ''))
-const statusLabel = computed(() => getRequestStatusLabel(request.value?.status ?? ''))
+const statusColor = computed(() => getRequestStageColor({ status: request.value?.status ?? '', stage: request.value?.stage }))
+const statusLabel = computed(() => getRequestStageLabel({ status: request.value?.status ?? '', stage: request.value?.stage }))
 const requestStatusDotClass = computed(() => ({
 	success: 'bg-success',
 	warning: 'bg-warning',

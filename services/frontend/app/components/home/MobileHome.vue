@@ -70,7 +70,7 @@
 
 <script lang="ts" setup>
 import type { RequestHistoryPageResponse, RequestResponse, UserResponse } from '#shared/types'
-import { getRequestStatusLabel, RequestHistoryGroup, RequestStatus } from '#shared/types'
+import { getRequestStageLabel, RequestHistoryGroup, RequestStatus } from '#shared/types'
 import {
 	subscriptionNavBadge,
 	subscriptionPlansPath,
@@ -134,7 +134,7 @@ function requestLink(req: RequestResponse): string {
 // no country here: almost every request goes to the same one
 function requestMeta(req: RequestResponse): string {
 	const sent = req.supplier_messages_sent ?? 0
-	if (sent === 0) return getRequestStatusLabel(req.status)
+	if (sent === 0) return getRequestStageLabel(req)
 	const answered = req.supplier_messages_incoming_suppliers ?? 0
 	return answered > 0 ? `писем ${sent} · ответили ${answered}` : `писем ${sent} · ответов пока нет`
 }

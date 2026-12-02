@@ -70,6 +70,36 @@ export function getRequestStatusLabel(s: string): string {
 	return REQUEST_STATUS_LABEL[s as RequestStatus] ?? s;
 }
 
+/** The buyer's stage: Черновик → Сбор КП → Анализ → Выбран → Закрыт. */
+export const REQUEST_STAGE_LABEL: Record<string, string> = {
+	searching: 'Поиск поставщиков',
+	draft: 'Черновик',
+	collecting: 'Сбор КП',
+	analysis: 'Анализ',
+	chosen: 'Выбран поставщик',
+	closed: 'Закрыт',
+};
+
+const REQUEST_STAGE_COLOR: Record<string, BadgeColor> = {
+	searching: 'warning',
+	draft: 'neutral',
+	collecting: 'primary',
+	analysis: 'info',
+	chosen: 'success',
+	closed: 'neutral',
+};
+
+type StagedRequest = { status: string; stage?: string | null };
+
+/** Stage label from the server; the stored status for old answers without it. */
+export function getRequestStageLabel(req: StagedRequest): string {
+	return (req.stage && REQUEST_STAGE_LABEL[req.stage]) || getRequestStatusLabel(req.status);
+}
+
+export function getRequestStageColor(req: StagedRequest): BadgeColor {
+	return (req.stage && REQUEST_STAGE_COLOR[req.stage]) || getRequestStatusColor(req.status);
+}
+
 export const TZ_RUN_STATUS_COLOR: Record<TZAnalysisRunStatus, BadgeColor> = {
 	[TZAnalysisRunStatus.DRAFT]: 'neutral',
 	[TZAnalysisRunStatus.ACTIVE]: 'primary',

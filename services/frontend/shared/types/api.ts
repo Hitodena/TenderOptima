@@ -728,6 +728,8 @@ export interface RequestResponse {
 	supplier_messages_incoming_suppliers?: number;
 	supplier_messages_sent?: number;
 	is_first_request?: boolean;
+	/** searching · draft · collecting · analysis · chosen · closed */
+	stage?: string | null;
 	/** newest supplier letter: address, time, first words */
 	last_reply_from?: string | null;
 	last_reply_at?: string | null;
