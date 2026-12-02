@@ -117,6 +117,19 @@
 						>
 							<span class="hidden sm:inline">Поставщики запроса</span>
 						</UButton>
+						<UButton
+							v-if="!isDemo"
+							variant="ghost"
+							color="neutral"
+							size="xs"
+							leading-icon="i-lucide-copy"
+							class="max-sm:hidden"
+							:loading="repeating"
+							title="Новый запрос с тем же письмом и поставщиками"
+							@click="repeatRequest"
+						>
+							Повторить запрос
+						</UButton>
 						<UBadge v-if="isDemo" color="warning" variant="subtle" size="sm" class="ml-1">Пример запроса</UBadge>
 					</div>
 
@@ -1500,9 +1513,31 @@ const mobileMenuItems = computed(() => {
 	groups.push([
 		{ label: 'Обновить анализ', icon: 'i-lucide-refresh-cw', onSelect: () => { void refreshAll() } },
 		{ label: 'Поставщики запроса', icon: 'i-lucide-users', onSelect: () => { void navigateTo(`/requests/${id}`) } },
+		...(isDemo.value ? [] : [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest() } }]),
 	])
 	return groups
 })
+
+// «Повторить запрос»: a new request with this letter and suppliers, not sent
+const repeating = ref(false)
+async function repeatRequest() {
+	if (repeating.value) return
+	repeating.value = true
+	try {
+		const created = await post<{ id: string }>(`/requests/${id}/repeat`)
+		toast.add({
+			title: 'Запрос скопирован',
+			description: 'Проверьте поставщиков и письмо, затем нажмите «Отправить запрос»',
+			color: 'success',
+			icon: 'i-lucide-copy',
+		})
+		await navigateTo(`/requests/${created.id}`)
+	} catch (e: unknown) {
+		toast.add({ title: getApiErrorDetail(e) ?? 'Не удалось повторить запрос', color: 'error' })
+	} finally {
+		repeating.value = false
+	}
+}
 
 // the buyer's own star on a thread: shown at once, saved in the background
 async function toggleStar(thread: ThreadSummary) {

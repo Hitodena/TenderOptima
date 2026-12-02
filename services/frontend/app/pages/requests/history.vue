@@ -160,10 +160,7 @@
 								>{{ unreadLabel(req) }}</span>
 							</span>
 						</button>
-						<UDropdownMenu
-							v-if="req.status !== RequestStatus.CLOSED"
-							:items="mobileCardMenu(req)"
-						>
+						<UDropdownMenu :items="mobileCardMenu(req)">
 							<UButton
 								color="neutral"
 								variant="ghost"
@@ -171,11 +168,10 @@
 								size="md"
 								class="mr-1 shrink-0 text-dimmed"
 								aria-label="Действия с запросом"
-								:loading="closingId === req.id"
+								:loading="closingId === req.id || repeatingId === req.id"
 								@click.stop
 							/>
 						</UDropdownMenu>
-						<UIcon v-else name="i-lucide-chevron-right" class="mr-3 size-4 shrink-0 text-dimmed" />
 					</li>
 				</ul>
 
@@ -221,6 +217,18 @@
 						<span class="truncate text-xs text-muted tabular-nums">{{ showMessageStats(req) ? compactStatsLabel(req) : '' }}</span>
 						<span class="text-right text-xs text-muted tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
 						<span class="relative z-10 flex justify-end">
+							<UTooltip text="Повторить запрос: те же письмо и поставщики">
+								<UButton
+									color="neutral"
+									variant="ghost"
+									size="xs"
+									icon="i-lucide-copy"
+									aria-label="Повторить запрос"
+									:loading="repeatingId === req.id"
+									class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+									@click.stop="repeatRequest(req)"
+								/>
+							</UTooltip>
 							<template v-if="req.status !== RequestStatus.CLOSED">
 								<UButton
 									:color="confirmCloseId === req.id ? 'warning' : 'neutral'"
@@ -283,6 +291,7 @@ import {
 	RequestHistoryGroup,
 	RequestStatus,
 } from '#shared/types'
+import { getApiErrorDetail } from '#shared/utils/apiError'
 import { titleCaseWords } from '#shared/utils/textFormat'
 import {
 	applyRequestFilter,
@@ -345,6 +354,10 @@ function mobileCardMenu(req: RequestResponse) {
 		label: 'Открыть',
 		icon: 'i-lucide-arrow-right',
 		onSelect: () => openRequest(req),
+	}, {
+		label: 'Повторить запрос',
+		icon: 'i-lucide-copy',
+		onSelect: () => { void repeatRequest(req) },
 	}]
 	if (req.status === RequestStatus.CLOSED) return [open]
 	return [open, [
@@ -494,6 +507,29 @@ async function handleCloseClick(id: string) {
 		return
 	}
 	await closeRequest(id)
+}
+
+// «Повторить запрос»: a new request with the old letter and suppliers;
+// it opens on the supplier list, nothing is sent until «Отправить запрос»
+const repeatingId = ref<string | null>(null)
+const toast = useToast()
+async function repeatRequest(req: RequestResponse) {
+	if (repeatingId.value) return
+	repeatingId.value = req.id
+	try {
+		const created = await post<RequestResponse>(`/requests/${req.id}/repeat`)
+		toast.add({
+			title: 'Запрос скопирован',
+			description: 'Проверьте поставщиков и письмо, затем нажмите «Отправить запрос»',
+			color: 'success',
+			icon: 'i-lucide-copy',
+		})
+		await navigateTo(`/requests/${created.id}`)
+	} catch (e: unknown) {
+		toast.add({ title: getApiErrorDetail(e) ?? 'Не удалось повторить запрос', color: 'error' })
+	} finally {
+		repeatingId.value = null
+	}
 }
 
 async function closeRequest(id: string) {

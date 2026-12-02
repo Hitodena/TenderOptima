@@ -61,6 +61,7 @@ from backend.enums import RequestHistoryGroup, RequestStatus
 from backend.services.analysis.email_queue import queue_email_analysis
 from backend.services.onboarding_demo import create_demo_request
 from backend.services.request_from_bookmarks import attach_bookmark_item
+from backend.services.request_repeat import repeat_request
 from backend.utils import attachment_thumbnail as thumbs
 from backend.utils.comparison_price import merge_multi_position_price_params
 from backend.utils.email_utils import (
@@ -800,3 +801,31 @@ async def close_request(
         session, request_id, status=RequestStatus.CLOSED.value
     )
     return RequestCloseResponse(id=request_id)
+
+
+@router.post(
+    "/{request_id}/repeat",
+    response_model=RequestResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Repeat a request: same letter and suppliers, nothing sent yet",
+)
+async def repeat_request_endpoint(
+    request_id: uuid.UUID,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> RequestResponse:
+    """New request with the old wording and supplier circle, ready to send."""
+    await ensure_module_1_access(session, current_user)
+    old = await get_request_or_404(request_id, session, current_user)
+    if old.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Пример запроса повторить нельзя",
+        )
+    new = await repeat_request(session, old, current_user.id)
+    logger.info(
+        "Request repeated",
+        request_id=str(old.id),
+        new_request_id=str(new.id),
+    )
+    return RequestResponse.model_validate(new)
