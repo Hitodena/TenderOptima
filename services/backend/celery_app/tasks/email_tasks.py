@@ -520,6 +520,26 @@ async def send_custom_email(
 
 
 @app.task(
+    name="mail.send_decline", bind=True, max_retries=3, default_retry_delay=60
+)
+@async_task
+async def send_decline_email(self, rs_id: str, body: str) -> dict:
+    """«Письмо остальным»: another supplier was chosen.
+
+    Goes into the supplier's own thread and leaves its status as it is
+    (the letter is ours, not the supplier's answer).
+    """
+    return await _send_thread_letter(
+        task=self,
+        rs_id=rs_id,
+        body=body,
+        attachment_paths=None,
+        label="decline letter",
+        mark_replied=False,
+    )
+
+
+@app.task(
     name="mail.forward", bind=True, max_retries=3, default_retry_delay=60
 )
 @async_task

@@ -906,6 +906,10 @@ export interface ThreadSummary {
 	declined?: boolean;
 	/** the buyer marked this thread with a star */
 	starred?: boolean;
+	/** the chosen supplier of the request */
+	is_winner?: boolean;
+	/** «Письмо остальным» went out to this supplier */
+	decline_sent?: boolean;
 }
 
 export interface Message {

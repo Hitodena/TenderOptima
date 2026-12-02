@@ -21,6 +21,8 @@ from backend.api.responses.schemas import (
     ComparisonResponse,
     ComparisonSupplier,
     CustomEmailPayload,
+    DeclineLettersPayload,
+    DeclineLettersResponse,
     EmailMessageResponse,
     ForwardPayload,
     LetterSummaryOut,
@@ -38,6 +40,7 @@ from backend.api.user_requests.router import (
 )
 from backend.celery_app.tasks.email_tasks import (
     send_custom_email,
+    send_decline_email,
     send_forward,
     send_reply,
 )
@@ -51,6 +54,11 @@ from backend.enums import TZAnalysisRunStatus
 from backend.schemas.analysis import EmailAnalysisResult
 from backend.services.analysis.email_queue import queue_email_analysis
 from backend.services.correspondence import MessageView, build_thread
+from backend.services.decline_letters import (
+    answered_supplier_ids,
+    mark_decline_sent,
+    select_decline_targets,
+)
 from backend.services.onboarding_demo import (
     deliver_due_follow_ups,
     record_demo_outgoing,
@@ -867,6 +875,63 @@ async def post_winner_notification(
     )
     await RequestSupplierDAO.set_winner(session, request_id, rs_id)
     return result
+
+
+@router.post(
+    "/{request_id}/decline-letters",
+    response_model=DeclineLettersResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="«Письмо остальным»: tell the other suppliers a winner is chosen",
+)
+async def post_decline_letters(
+    request_id: uuid.UUID,
+    payload: DeclineLettersPayload,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> DeclineLettersResponse:
+    """Queue one letter per supplier, each in its own thread."""
+    request = await get_request_or_404(request_id, session, current_user)
+    rows = await RequestSupplierDAO.get_all(session, request_id=request_id)
+    if not any(row.is_winner for row in rows):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сначала выберите победителя",
+        )
+    bodies = {letter.rs_id: letter.body.strip() for letter in payload.letters}
+    targets = select_decline_targets(
+        rows,
+        [letter.rs_id for letter in payload.letters],
+        await answered_supplier_ids(session, request_id),
+    )
+    if not targets.send:
+        return DeclineLettersResponse(queued=0, skipped=targets.skipped)
+
+    if request.is_demo:
+        # sample request: the letter stays in the thread, nothing is sent
+        for rs_id in targets.send:
+            rs = await RequestSupplierDAO.get_by_id(session, rs_id)
+            if rs is not None:
+                await record_demo_outgoing(
+                    session, rs, subject=None, body=bodies[rs_id]
+                )
+    else:
+        await ensure_can_send_emails(
+            session, current_user, pending_count=len(targets.send)
+        )
+    # marked before sending: a second click never sends a second letter
+    await mark_decline_sent(session, targets.send)
+    if not request.is_demo:
+        for rs_id in targets.send:
+            send_decline_email.delay(str(rs_id), bodies[rs_id])  # type: ignore[attr-defined]
+    logger.info(
+        "Decline letters queued",
+        request_id=str(request_id),
+        queued=len(targets.send),
+        skipped=len(targets.skipped),
+    )
+    return DeclineLettersResponse(
+        queued=len(targets.send), skipped=targets.skipped
+    )
 
 
 @router.delete(

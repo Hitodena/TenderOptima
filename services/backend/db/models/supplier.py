@@ -75,6 +75,12 @@ class RequestSupplier(IDMixinUUID, TimestampMixin, Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # «Письмо остальным»: the letter that another supplier was chosen went
+    # out (set when queued, so it is never sent twice)
+    decline_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
 
     request: Mapped["Request"] = relationship(  # noqa: F821 # type: ignore
         back_populates="request_suppliers",

@@ -100,6 +100,10 @@ class ThreadSummaryRow(BaseModel):
     declined: bool = False
     # the buyer marked this thread with a star
     starred: bool = False
+    # the chosen supplier of the request
+    is_winner: bool = False
+    # «Письмо остальным» went out to this supplier
+    decline_sent: bool = False
 
     @classmethod
     def from_message(
@@ -130,6 +134,8 @@ class ThreadSummaryRow(BaseModel):
             delivery_failed=rs.sent_status
             == RequestSupplierStatus.FAILED.value,
             starred=bool(rs.is_starred),
+            is_winner=bool(getattr(rs, "is_winner", False)),
+            decline_sent=getattr(rs, "decline_sent_at", None) is not None,
             declined=bool(
                 latest_incoming is not None
                 and latest_incoming.kind is None

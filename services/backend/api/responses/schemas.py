@@ -139,6 +139,8 @@ class ThreadSummary(BaseModel):
     delivery_failed: bool = False
     declined: bool = False
     starred: bool = False
+    is_winner: bool = False
+    decline_sent: bool = False
 
     @classmethod
     def from_row(cls, row: ThreadSummaryRow) -> "ThreadSummary":
@@ -152,6 +154,8 @@ class ThreadSummary(BaseModel):
             delivery_failed=row.delivery_failed,
             declined=row.declined,
             starred=row.starred,
+            is_winner=row.is_winner,
+            decline_sent=row.decline_sent,
         )
 
 
@@ -232,6 +236,30 @@ class ReplyPayload(BaseModel):
 
     body: Annotated[str, Field(min_length=1, max_length=50000)]
     attachment_paths: list[str] | None = None
+
+
+class DeclineLetter(BaseModel):
+    """One letter of «Письмо остальным»: the supplier and the text."""
+
+    rs_id: uuid.UUID
+    body: Annotated[str, Field(min_length=1, max_length=20000)]
+
+
+class DeclineLettersPayload(BaseModel):
+    """«Письмо остальным»: each supplier gets its own letter in its thread."""
+
+    letters: Annotated[
+        list[DeclineLetter], Field(min_length=1, max_length=300)
+    ]
+
+
+class DeclineLettersResponse(BaseModel):
+    queued: int
+    skipped: dict[str, str] = Field(
+        default_factory=dict,
+        description="rs_id → why it was not sent: winner, already_sent, "
+        "not_in_request, no_answer",
+    )
 
 
 class CustomEmailPayload(BaseModel):

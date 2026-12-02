@@ -397,6 +397,30 @@ v-else-if="comparison.suppliers.length === 0"
 								data-tour="comparison"
 								class="min-w-0 flex-1 min-h-0 flex flex-col rounded-xl border border-default overflow-hidden"
 							>
+								<!-- winner chosen: tell the others, each in its own thread -->
+								<div
+									v-if="hasConfirmedWinner"
+									class="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 border-b border-default bg-primary/5"
+								>
+									<UIcon name="i-lucide-trophy" class="size-4 text-primary" />
+									<span class="text-sm text-default">Победитель выбран.</span>
+									<span v-if="declineCandidatesCount" class="text-sm text-muted">
+										Остальным ответившим ({{ declineCandidatesCount }}) можно сообщить о решении.
+									</span>
+									<span v-else-if="declineSentCount" class="text-sm text-muted">
+										Остальным письмо отправлено: {{ declineSentCount }}.
+									</span>
+									<UButton
+										v-if="declineCandidatesCount"
+										size="xs"
+										variant="soft"
+										leading-icon="i-lucide-mail"
+										class="ml-auto"
+										@click="declineModalOpen = true"
+									>
+										Письмо остальным · {{ declineCandidatesCount }}
+									</UButton>
+								</div>
 								<div
 									v-if="priceRequirements.length"
 									class="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 border-b border-default bg-elevated/30"
@@ -1299,6 +1323,15 @@ v-if="letterModalSupplier" v-model:open="letterModalOpen" :request-id="id"
 				</div>
 			</template>
 		</UModal>
+		<DeclineLettersModal
+			v-model:open="declineModalOpen"
+			:request-id="id"
+			:request-query="requestQuery"
+			:threads="threads"
+			:subscription="subscription"
+			:demo="isDemo"
+			@sent="fetchThreads"
+		/>
 		<WinnerNotificationModal
 			v-if="winnerModalSupplier"
 			v-model:open="winnerModalOpen"
@@ -1306,7 +1339,7 @@ v-if="letterModalSupplier" v-model:open="letterModalOpen" :request-id="id"
 			:supplier="winnerModalSupplier"
 			:subscription="subscription"
 			:demo="isDemo"
-			@sent="fetchComparison"
+			@sent="onWinnerChanged"
 		/>
 
 		<UModal
@@ -1514,6 +1547,9 @@ const mobileMenuItems = computed(() => {
 		{ label: 'Обновить анализ', icon: 'i-lucide-refresh-cw', onSelect: () => { void refreshAll() } },
 		{ label: 'Поставщики запроса', icon: 'i-lucide-users', onSelect: () => { void navigateTo(`/requests/${id}`) } },
 		...(isDemo.value ? [] : [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest() } }]),
+		...(hasConfirmedWinner.value && declineCandidatesCount.value
+			? [{ label: `Письмо остальным · ${declineCandidatesCount.value}`, icon: 'i-lucide-mail', onSelect: () => { declineModalOpen.value = true } }]
+			: []),
 	])
 	return groups
 })
@@ -2239,6 +2275,19 @@ const hasConfirmedWinner = computed(() =>
 	comparison.value?.suppliers.some((supplier) => supplier.is_winner) ?? false,
 )
 
+// the winner flag lives in the threads too (who may get «Письмо остальным»)
+function onWinnerChanged() {
+	void fetchComparison()
+	void fetchThreads()
+}
+
+// «Письмо остальным»: answered suppliers except the winner, not written to yet
+const declineModalOpen = ref(false)
+const declineCandidatesCount = computed(() =>
+	threads.value.filter((th) => !th.is_winner && th.message_count > 0 && !th.decline_sent).length,
+)
+const declineSentCount = computed(() => threads.value.filter((th) => th.decline_sent).length)
+
 const improveModalOpen = ref(false)
 const letterModalOpen = ref(false)
 const winnerModalOpen = ref(false)
@@ -2346,6 +2395,7 @@ async function confirmClearWinner() {
 		await del(`/requests/${id}/winner`)
 		clearWinnerConfirmOpen.value = false
 		await fetchComparison()
+		void fetchThreads()
 		toast.add({
 			title: 'Выбор победителя отменён',
 			color: 'success',
