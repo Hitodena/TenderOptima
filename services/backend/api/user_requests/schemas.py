@@ -254,6 +254,8 @@ class RequestResponse(BaseModel):
 
     # set by hand (draft / collecting / analysis); None = automatic
     stage_override: str | None = None
+    # the last supplier search failed: why, for the buyer
+    search_error: str | None = None
     stage: Annotated[
         str | None,
         Field(

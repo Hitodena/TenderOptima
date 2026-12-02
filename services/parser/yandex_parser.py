@@ -30,6 +30,33 @@ class YandexSearchError(Exception):
     """Raised when Yandex Search API fails after retries on the first page."""
 
 
+# statuses where another attempt cannot help (key, rights, billing)
+_NO_RETRY_STATUSES = {400, 401, 402, 403, 404}
+
+
+def _backoff(attempt: int) -> int:
+    """429: 30 s, then 60 s (at least the configured delay).
+
+    Capped so five attempts fit in the search task's time limit (400 s).
+    """
+    return max(RETRY_DELAY, min(60, 30 * 2 ** (attempt - 1)))
+
+
+def _remember(failure: dict | None, status: int | None, body: str) -> None:
+    if failure is not None:
+        failure["status"] = status
+        failure["body"] = " ".join((body or "").split())[:300]
+
+
+def describe_failure(failure: dict) -> str:
+    """«status=429 Too many requests …» for the admin error log."""
+    if not failure:
+        return ""
+    status = failure.get("status")
+    head = f"status={status}" if status is not None else "no response"
+    return f"{head}: {failure.get('body', '')}".strip()
+
+
 def _auth_headers(api_key: str) -> dict[str, str]:
     return {
         "Authorization": f"Api-Key {api_key}",
@@ -46,11 +73,13 @@ async def post_search(
     groups_on_page: int,
     docs_in_group: int,
     region_id: int = 149,
-    search_type: str = "SEARCH_TYPE_BY",
+    search_type: str = "SEARCH_TYPE_BE",
+    failure: dict | None = None,
 ) -> str | None:
     """
     Submit an async Yandex search operation.
-    Returns the operation ID, or None on failure.
+    Returns the operation ID, or None on failure. ``failure`` gets the
+    last refusal (status and text) for the error shown to the admin.
     """
     body = {
         "query": {
@@ -105,12 +134,20 @@ async def post_search(
                     page=page,
                     body=raw[:300],
                 )
+                _remember(failure, resp.status, raw)
+                if resp.status in _NO_RETRY_STATUSES:
+                    break  # a wrong key or no money: retrying changes nothing
+                if resp.status == 429 and attempt < MAX_RETRIES:
+                    # too many requests: back off instead of hammering
+                    await asyncio.sleep(_backoff(attempt))
+                    continue
         except TimeoutError:
             logger.warning(
                 "POST timeout",
                 attempt=attempt,
                 page=page,
             )
+            _remember(failure, None, "timeout")
         except aiohttp.ClientError as exc:
             logger.error(
                 "POST client error",
@@ -118,6 +155,7 @@ async def post_search(
                 page=page,
                 error=exc,
             )
+            _remember(failure, None, f"network: {exc}")
         except Exception:
             logger.exception(
                 "POST unexpected error",
@@ -289,6 +327,7 @@ async def yandex_fetch_all(
 
     async with aiohttp.ClientSession() as session:
         for page in range(pages_needed):
+            failure: dict = {}
             op_id = await post_search(
                 session,
                 api_key,
@@ -299,11 +338,13 @@ async def yandex_fetch_all(
                 docs_in_group,
                 region_id,
                 search_type,
+                failure=failure,
             )
             if not op_id:
                 msg = (
                     "Yandex search failed: POST gave up after "
-                    f"{MAX_RETRIES} retries (page={page})"
+                    f"{MAX_RETRIES} retries (page={page}); "
+                    f"Yandex answered {describe_failure(failure)}"
                 )
                 if page == 0:
                     logger.error(msg)

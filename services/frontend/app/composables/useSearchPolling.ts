@@ -47,8 +47,8 @@ export function useSearchPolling(
 					});
 				} else if (updated.status === RequestStatus.DRAFT) {
 					toast.add({
-						title: 'Ошибка поиска',
-						description: 'Не удалось найти поставщиков. Попробуйте снова.',
+						title: 'Поиск не удался',
+						description: updated.search_error || 'Не удалось найти поставщиков. Попробуйте снова.',
 						color: 'error',
 						icon: 'i-lucide-circle-alert',
 					});

@@ -266,7 +266,10 @@ async def search_suppliers(
     await ensure_can_search(session, current_user)
 
     await RequestDAO.update_fields(
-        session, request_id, status=RequestStatus.SEARCHING.value
+        session,
+        request_id,
+        status=RequestStatus.SEARCHING.value,
+        search_error=None,
     )
     run_parser_search.delay(str(request_id))  # type: ignore
     logger.info("parser.search task queued", request_id=str(request_id))

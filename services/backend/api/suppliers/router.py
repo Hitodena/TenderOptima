@@ -269,6 +269,7 @@ async def list_request_suppliers(
             is_enabled=rs.is_enabled,
             sent_at=rs.sent_at,
             search_snippet=rs.search_snippet,
+            relevance=rs.relevance,
             reminded_at=rs.reminded_at,
         )
         for rs in suppliers

@@ -271,6 +271,17 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 				</div>
 			</div>
 
+			<!-- the last search failed: say why instead of «Поставщики не найдены» -->
+			<UAlert
+				v-if="request.search_error && request.status === RequestStatus.DRAFT && !finalizing"
+				color="error"
+				variant="soft"
+				icon="i-lucide-circle-alert"
+				title="Поиск не удался"
+				:description="request.search_error"
+				class="mb-4"
+			/>
+
 			<UCard
 				v-if="request.status === RequestStatus.SEARCHING || finalizing"
 				class="mb-4 mt-4 shadow-sm"
@@ -279,7 +290,7 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 					<UIcon name="i-lucide-loader" class="w-10 h-10 animate-spin text-warning" />
 					<p class="text-sm font-medium text-center">Поиск поставщиков</p>
 					<p class="text-xs text-center max-w-md">
-						Ожидайте результатов до 2 минут. Страница обновится автоматически.
+						Обычно до 2 минут. Если сервис поиска занят, повторим сами — страница обновится автоматически.
 					</p>
 				</div>
 			</UCard>
@@ -355,6 +366,10 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 									<span class="shrink-0 text-[15px] font-semibold leading-snug">
 										{{ supplierCardTitle(rs) }}
 									</span>
+									<span
+										v-if="rs.relevance === 'off'"
+										class="shrink-0 rounded bg-elevated px-1 text-[11px] text-muted"
+									>не по теме?</span>
 									<span
 										v-if="rs.supplier?.main_email"
 										class="min-w-0 flex-1 truncate text-right text-xs text-muted"
@@ -453,6 +468,10 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 										:title="row.original.supplier?.company_name ?? undefined">
 										{{ row.original.supplier?.company_name }}
 									</span>
+									<span
+										v-if="row.original.relevance === 'off'"
+										class="ml-1.5 rounded bg-elevated px-1 text-[11px] text-muted align-middle"
+									>не по теме?</span>
 									<span
 										v-if="row.original.search_snippet"
 										class="mt-0.5 block text-xs leading-snug text-muted line-clamp-2"
@@ -555,6 +574,20 @@ v-else size="sm" color="error" variant="ghost" icon="i-lucide-trash-2"
 						</UTable>
 					</div>
 				</div>
+
+			<!-- the model folded these: a different product with a similar word,
+			     catalogs, news. The buyer can still open and pick them -->
+			<div v-if="offTopicHidden > 0 || showOffTopic" class="flex justify-center px-4 py-2 max-sm:px-0">
+				<UButton
+					size="sm"
+					variant="ghost"
+					color="neutral"
+					:leading-icon="showOffTopic ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+					@click="toggleOffTopic"
+				>
+					{{ showOffTopic ? 'Скрыть «возможно не по теме»' : `Возможно не по теме · ${offTopicHidden}` }}
+				</UButton>
+			</div>
 
 			<div
 				v-if="canManageMailingSelection"
@@ -813,16 +846,30 @@ function toggleOnlySelected() {
 }
 watch(() => suppliers.value.some(s => s.is_enabled), (any) => { if (!any) showOnlySelected.value = false })
 
-const filteredSuppliers = computed(() => {
+// the model's marks: on-topic first; «не по теме» folded unless asked
+// (a ticked one always stays in sight)
+const RELEVANCE_ORDER: Record<string, number> = { relevant: 0, adjacent: 1, off: 3 }
+const relevanceRank = (s: RequestSupplierResponse) => RELEVANCE_ORDER[s.relevance ?? ''] ?? 2
+const showOffTopic = ref(false)
+const searchedSuppliers = computed(() => {
 	const base = showOnlySelected.value ? suppliers.value.filter(s => s.is_enabled) : suppliers.value
-	if (!supplierSearch.value) return base
 	const q = supplierSearch.value.toLowerCase()
-	return base.filter(s =>
+	const found = !q ? base : base.filter(s =>
 		s.supplier?.company_name?.toLowerCase().includes(q) ||
 		s.supplier?.main_email?.toLowerCase().includes(q) ||
 		s.supplier?.domain?.toLowerCase().includes(q)
 	)
+	return [...found].sort((a, b) => relevanceRank(a) - relevanceRank(b))
 })
+const offTopicHidden = computed(() =>
+	searchedSuppliers.value.filter(s => s.relevance === 'off' && !s.is_enabled).length,
+)
+const filteredSuppliers = computed(() => (showOffTopic.value
+	? searchedSuppliers.value
+	: searchedSuppliers.value.filter(s => s.relevance !== 'off' || s.is_enabled)))
+function toggleOffTopic() {
+	showOffTopic.value = !showOffTopic.value
+}
 
 const enabledCount = computed(() => suppliers.value.filter(s => s.is_enabled).length)
 const emailRemaining = computed(() => emailQuotaRemaining(subscription.value))

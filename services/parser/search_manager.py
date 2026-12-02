@@ -22,6 +22,42 @@ _REGION_MAP: dict[str, int] = {
 }
 
 
+# the buyer's country → Yandex region and search type. A country is
+# searched as a region, not as a word in the query: «кварцевое стекло
+# беларусь» found any page that mentions Belarus (owner 2026-12-02)
+_COUNTRIES: dict[str, tuple[int, str]] = {
+    "беларусь": (149, "SEARCH_TYPE_BE"),
+    "белоруссия": (149, "SEARCH_TYPE_BE"),
+    "рб": (149, "SEARCH_TYPE_BE"),
+    "by": (149, "SEARCH_TYPE_BE"),
+    "belarus": (149, "SEARCH_TYPE_BE"),
+    "россия": (225, "SEARCH_TYPE_RU"),
+    "рф": (225, "SEARCH_TYPE_RU"),
+    "ru": (225, "SEARCH_TYPE_RU"),
+    "russia": (225, "SEARCH_TYPE_RU"),
+    "казахстан": (159, "SEARCH_TYPE_KK"),
+    "рк": (159, "SEARCH_TYPE_KK"),
+    "kz": (159, "SEARCH_TYPE_KK"),
+    "kazakhstan": (159, "SEARCH_TYPE_KK"),
+    "узбекистан": (171, "SEARCH_TYPE_UZ"),
+    "uz": (171, "SEARCH_TYPE_UZ"),
+}
+_DEFAULT_REGION = (149, "SEARCH_TYPE_BE")
+
+
+def resolve_search_region(region_name: str) -> tuple[int, str, bool]:
+    """(Yandex region, search type, add the name to the query).
+
+    A country → its region, the query as typed. Anything else (a city)
+    keeps the old way: the name goes into the query, Belarus search.
+    """
+    key = " ".join((region_name or "").lower().replace("ё", "е").split())
+    if key in _COUNTRIES:
+        region_id, search_type = _COUNTRIES[key]
+        return region_id, search_type, False
+    return (*_DEFAULT_REGION, bool(key))
+
+
 def _get_search_type(region_code: int) -> str:
     if region_code == 149:
         return "SEARCH_TYPE_BE"
@@ -154,9 +190,10 @@ async def fetch_all(
     """
     excluded_domains = excluded_domains or []
 
-    # region_code, resolved_name = _resolve_region(region_name)
-    modified_query = _prepare_query(query, region_name)
-    # search_type = _get_search_type(region_code)
+    region_id, search_type, name_in_query = resolve_search_region(region_name)
+    modified_query = (
+        _prepare_query(query, region_name) if name_in_query else query
+    )
 
     logger.info(
         "Search start",
@@ -164,6 +201,8 @@ async def fetch_all(
         modified_query=modified_query,
         elements=elements,
         region=region_name,
+        yandex_region=region_id,
+        search_type=search_type,
         excluded_domains=len(excluded_domains),
     )
 
@@ -175,6 +214,8 @@ async def fetch_all(
             user_id=user_id,
             query=modified_query,
             total_results=elements,
+            region_id=region_id,
+            search_type=search_type,
         )
         if raw_results:
             break

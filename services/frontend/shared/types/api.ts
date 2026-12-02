@@ -732,6 +732,8 @@ export interface RequestResponse {
 	stage?: string | null;
 	/** the stage set by hand; null = automatic */
 	stage_override?: string | null;
+	/** the last supplier search failed: why, for the buyer */
+	search_error?: string | null;
 	/** newest supplier letter: address, time, first words */
 	last_reply_from?: string | null;
 	last_reply_at?: string | null;
@@ -768,6 +770,8 @@ export interface RequestSupplierResponse {
 	/** what the search found about the company for this query */
 	search_snippet?: string | null;
 	reminded_at?: string | null;
+	/** the model's view of the found company: relevant / adjacent / off */
+	relevance?: 'relevant' | 'adjacent' | 'off' | null;
 }
 
 export interface SearchResult {

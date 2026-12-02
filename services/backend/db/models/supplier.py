@@ -81,6 +81,9 @@ class RequestSupplier(IDMixinUUID, TimestampMixin, Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # the model's view of the found company: relevant / adjacent / off
+    # (services.supplier_relevance); NULL — not rated (manual, base, old)
+    relevance: Mapped[str | None] = mapped_column(nullable=True)
 
     request: Mapped["Request"] = relationship(  # noqa: F821 # type: ignore
         back_populates="request_suppliers",

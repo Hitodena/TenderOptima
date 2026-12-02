@@ -256,6 +256,8 @@ class RequestSupplierResponse(BaseModel):
             "query (the text under the search result)",
         ),
     ] = None
+    # relevant / adjacent / off from the model; None — not rated
+    relevance: str | None = None
     reminded_at: Annotated[
         datetime | None,
         Field(

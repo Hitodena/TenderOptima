@@ -46,6 +46,9 @@ class Request(IDMixinUUID, TimestampMixin, Base):
     # the stage the buyer set by hand (draft / collecting / analysis);
     # NULL = worked out from what happened (utils.request_stage)
     stage_override: Mapped[str | None] = mapped_column(nullable=True)
+    # why the last supplier search failed, in the buyer's words; NULL after
+    # a search that went through (shown instead of «Поставщики не найдены»)
+    search_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user: Mapped["User"] = relationship(back_populates="requests")  # type: ignore # noqa: F821
     request_suppliers: Mapped[list["RequestSupplier"]] = relationship(  # noqa: F821 # type: ignore
