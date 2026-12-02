@@ -7,11 +7,70 @@ export function toExternalUrl(domain: string): string {
 
 /** Display domain without scheme or leading www. */
 export function formatDomainLabel(domain: string): string {
-	return domain
-		.trim()
-		.replace(/^https?:\/\//i, '')
-		.replace(/^www\./i, '')
-		.replace(/\/$/, '')
+	return toUnicodeDomain(
+		domain
+			.trim()
+			.replace(/^https?:\/\//i, '')
+			.replace(/^www\./i, '')
+			.replace(/\/$/, ''),
+	)
+}
+
+/** «xn--…» labels back to letters: xn----7sbfbobb7ahk2afrtp1d.xn--p1ai → кварцевое-стекло.рф */
+export function toUnicodeDomain(host: string): string {
+	if (!/xn--/i.test(host)) return host
+	return host
+		.split('.')
+		.map((label) => {
+			if (!/^xn--/i.test(label)) return label
+			try {
+				return punycodeDecode(label.slice(4).toLowerCase())
+			} catch {
+				return label
+			}
+		})
+		.join('.')
+}
+
+// RFC 3492 decoder (the browser has no public API for it)
+function punycodeDecode(input: string): string {
+	const base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700
+	const output: number[] = []
+	let n = 128, i = 0, bias = 72
+	const basic = input.lastIndexOf('-')
+	for (let j = 0; j < Math.max(basic, 0); j++) output.push(input.charCodeAt(j))
+	const digit = (c: number): number => {
+		if (c >= 48 && c <= 57) return c - 22
+		if (c >= 97 && c <= 122) return c - 97
+		throw new Error('bad punycode')
+	}
+	const adapt = (delta: number, numPoints: number, first: boolean): number => {
+		delta = first ? Math.floor(delta / damp) : delta >> 1
+		delta += Math.floor(delta / numPoints)
+		let k = 0
+		while (delta > ((base - tMin) * tMax) >> 1) {
+			delta = Math.floor(delta / (base - tMin))
+			k += base
+		}
+		return k + Math.floor(((base - tMin + 1) * delta) / (delta + skew))
+	}
+	for (let pos = basic > 0 ? basic + 1 : 0; pos < input.length;) {
+		const oldi = i
+		let w = 1
+		for (let k = base; ; k += base) {
+			if (pos >= input.length) throw new Error('bad punycode')
+			const d = digit(input.charCodeAt(pos++))
+			i += d * w
+			const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias
+			if (d < t) break
+			w *= base - t
+		}
+		bias = adapt(i - oldi, output.length + 1, oldi === 0)
+		n += Math.floor(i / (output.length + 1))
+		i %= output.length + 1
+		output.splice(i++, 0, n)
+	}
+	return String.fromCodePoint(...output)
 }
 
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>"')\]]+/gi

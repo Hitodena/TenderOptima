@@ -22,7 +22,7 @@ export default defineNuxtConfig({
 			apiBase: String(import.meta.env.API_BASE ?? '/api'),
 			maxUploadFiles: Number(import.meta.env.MAX_UPLOAD_FILES ?? '2'),
 			maxRequestUploadSize: Number(
-				import.meta.env.MAX_UPLOAD_SIZE ?? (10 * 1024 * 1024).toString(),
+				import.meta.env.MAX_UPLOAD_SIZE ?? (20 * 1024 * 1024).toString(),
 			),
 			maxTzUploadSize: Number(
 				import.meta.env.MAX_TZ_UPLOAD_SIZE

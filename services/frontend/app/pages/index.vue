@@ -2,156 +2,15 @@
 	<div>
 		<!-- Authenticated: dashboard -->
 		<template v-if="auth.isAuthenticated.value && user">
-			<!-- phones: "what to do now" instead of the welcome banner -->
-			<HomeMobileHome :user="user" class="lg:hidden" />
+			<!-- one working home on every screen: new answers first, then the
+			     recent requests (phones and computers alike, owner 2026-12-02) -->
+			<div class="mx-auto w-full lg:max-w-3xl lg:pt-6">
+				<HomeMobileHome :user="user" />
+			</div>
 			<div class="dashboard-page hidden lg:block">
-			<!-- Hero -->
-			<section class="landing-hero px-4 pb-16 pt-14 sm:px-6 sm:pb-20 sm:pt-18 lg:px-8 lg:pb-24 lg:pt-20">
-				<div class="relative z-10 mx-auto max-w-4xl text-center">
-					<p class="landing-hero-eyebrow mb-4 text-sm font-semibold uppercase tracking-widest">
-						TenderOptima
-					</p>
-					<h1 class="landing-hero-title mb-5 text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-						Добро пожаловать<template v-if="userName">, {{ userName }}</template>
-					</h1>
-					<p class="landing-hero-subtitle mx-auto max-w-2xl text-lg leading-relaxed sm:text-xl">
-						Современная платформа для управления закупками и поиска поставщиков
-					</p>
-				</div>
-			</section>
-
-			<!-- Main feature cards -->
-			<section class="px-4 pb-10 pt-0 sm:px-6 sm:pb-14 lg:px-8">
-				<div class="mx-auto max-w-5xl">
-					<div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-						<!-- Suppliers / requests card -->
-						<NuxtLink
-							to="/requests"
-							class="landing-card landing-card-down group flex flex-col gap-6 p-8 focus-visible:outline-primary sm:p-10"
-						>
-							<!-- Icon + arrow -->
-							<div class="flex items-start justify-between gap-3">
-								<div class="flex size-16 items-center justify-center rounded-2xl bg-primary/10 transition-colors group-hover:bg-primary/20">
-									<UIcon name="i-lucide-search" class="size-8 text-primary" />
-								</div>
-								<div class="flex size-9 items-center justify-center rounded-full bg-elevated transition-all group-hover:bg-primary/10 group-hover:translate-x-1">
-									<UIcon name="i-lucide-arrow-right" class="size-4 text-muted group-hover:text-primary" />
-								</div>
-							</div>
-
-							<!-- Text -->
-							<div class="flex-1">
-								<h2 class="mb-3 text-2xl font-bold text-highlighted">
-									Подбор поставщика
-								</h2>
-								<p class="text-base leading-relaxed text-muted">
-									Инструменты и возможности для быстрого поиска поставщиков и отправки запросов
-								</p>
-							</div>
-
-							<!-- Feature bullets -->
-							<ul class="mt-auto space-y-2.5 border-t border-default pt-5">
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-search" class="size-4 shrink-0 text-primary" />
-									Автоматический поиск компаний по региону
-								</li>
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-send" class="size-4 shrink-0 text-primary" />
-									Рассылка запросов поставщикам
-								</li>
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-inbox" class="size-4 shrink-0 text-primary" />
-									Входящие ответы и сравнение КП
-								</li>
-							</ul>
-						</NuxtLink>
-
-						<!-- TZ analysis card -->
-						<NuxtLink
-							to="/tz-analysis"
-							class="landing-card landing-card-down group flex flex-col gap-6 p-8 focus-visible:outline-primary sm:p-10"
-						>
-							<!-- Icon + arrow -->
-							<div class="flex items-start justify-between gap-3">
-								<div class="flex size-16 items-center justify-center rounded-2xl bg-primary/10 transition-colors group-hover:bg-primary/20">
-									<UIcon name="i-lucide-file-search" class="size-8 text-primary" />
-								</div>
-								<div class="flex size-9 items-center justify-center rounded-full bg-elevated transition-all group-hover:bg-primary/10 group-hover:translate-x-1">
-									<UIcon name="i-lucide-arrow-right" class="size-4 text-muted group-hover:text-primary" />
-								</div>
-							</div>
-
-							<!-- Text -->
-							<div class="flex-1">
-								<h2 class="mb-3 text-2xl font-bold text-highlighted">
-									Технический анализ предложений
-								</h2>
-								<p class="text-base leading-relaxed text-muted">
-									Полный цикл тендерных процедур с техническим анализом и сравнением предложений
-								</p>
-							</div>
-
-							<!-- Feature bullets -->
-							<ul class="mt-auto space-y-2.5 border-t border-default pt-5">
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-file-search" class="size-4 shrink-0 text-primary" />
-									Извлечение требований из ТЗ
-								</li>
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-file-check" class="size-4 shrink-0 text-primary" />
-									Сверка с коммерческими предложениями
-								</li>
-								<li class="flex items-center gap-2.5 text-sm text-muted">
-									<UIcon name="i-lucide-table" class="size-4 shrink-0 text-primary" />
-									Отчёты — XLSX / DOCX
-								</li>
-							</ul>
-						</NuxtLink>
-					</div>
-				</div>
-			</section>
-
-			<!-- Quick links row -->
-			<section class="border-t border-default bg-elevated/30 px-4 py-6 sm:px-6 lg:px-8">
-				<div class="mx-auto max-w-5xl">
-					<p class="mb-4 text-xs font-semibold uppercase tracking-widest text-muted">
-						Быстрый доступ
-					</p>
-					<div class="flex flex-wrap gap-3">
-						<UButton
-							to="/requests/history"
-							variant="outline"
-							color="neutral"
-							leading-icon="i-lucide-history"
-							size="sm"
-						>
-							История запросов
-						</UButton>
-						<UButton
-							to="/tz-analysis/history"
-							variant="outline"
-							color="neutral"
-							leading-icon="i-lucide-archive"
-							size="sm"
-						>
-							История анализов
-						</UButton>
-						<UButton
-							:to="subscriptionPath"
-							variant="outline"
-							color="neutral"
-							leading-icon="i-lucide-credit-card"
-							size="sm"
-						>
-							Подписка
-						</UButton>
-					</div>
-				</div>
-			</section>
-
 			<!-- Subscription stats for authorized users -->
-			<section v-if="user?.subscription" class="border-t border-default px-4 py-6 sm:px-6 lg:px-8">
-				<div class="mx-auto max-w-5xl">
+			<section v-if="user?.subscription" class="mt-6 border-t border-default px-4 py-6 sm:px-6 lg:px-8">
+				<div class="mx-auto max-w-3xl">
 					<p class="mb-4 text-xs font-semibold uppercase tracking-widest text-muted">
 						Статус подписки
 					</p>
@@ -369,7 +228,6 @@ import {
 	LANDING_CTA_SECTION_TITLE,
 	SHOW_LANDING_PRICING_TEASER,
 } from '#shared/constants/landing'
-import { subscriptionPlansPath } from '#shared/utils/subscriptionDisplay'
 import { useScrollReveal } from '~/composables/useScrollReveal'
 
 definePageMeta({
@@ -381,12 +239,7 @@ const consultation = useConsultationModal()
 const { get } = useApi()
 
 const user = ref<UserResponse | null>(null)
-const subscriptionPath = computed(() => subscriptionPlansPath())
 
-const userName = computed(() => {
-	const name = user.value?.full_name?.trim()
-	return name ? name.split(' ')[0] : ''
-})
 
 onMounted(async () => {
 	if (!import.meta.client) return

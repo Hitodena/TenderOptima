@@ -115,7 +115,7 @@
 							leading-icon="i-lucide-users"
 							:to="`/requests/${id}`"
 						>
-							<span class="hidden sm:inline">К запросу</span>
+							<span class="hidden sm:inline">Поставщики запроса</span>
 						</UButton>
 						<UBadge v-if="isDemo" color="warning" variant="subtle" size="sm" class="ml-1">Пример запроса</UBadge>
 					</div>
@@ -340,7 +340,22 @@ v-else-if="!comparison?.requirements.length"
 v-else-if="comparison.suppliers.length === 0"
 								class="flex flex-col items-center justify-center py-16 gap-2 text-muted">
 								<UIcon name="i-lucide-users" class="w-10 h-10 opacity-20" />
-								<p class="text-sm">Нет проанализированных ответов</p>
+								<p class="text-sm font-medium text-default">Сравнивать пока нечего</p>
+								<p class="max-w-sm text-center text-xs">
+									Таблица появится, когда поставщики ответят: каждый ответ разбирается сам при получении письма.
+								</p>
+								<UButton
+									v-if="threads.length > 0"
+									size="sm"
+									variant="outline"
+									color="neutral"
+									leading-icon="i-lucide-refresh-cw"
+									:loading="refreshingAll"
+									class="mt-1"
+									@click="refreshAll"
+								>
+									Разобрать ответы ещё раз
+								</UButton>
 							</div>
 							<InboxComparisonMobile
 								v-else-if="isMobile"
@@ -997,7 +1012,7 @@ size="sm" variant="outline" leading-icon="i-lucide-download"
 							<UTextarea
 								v-model="replyBody"
 								:placeholder="t('inbox.replyPlaceholder')"
-								:rows="2"
+								:rows="3"
 								autoresize
 								:maxrows="16"
 								class="w-full mb-3 min-w-0"

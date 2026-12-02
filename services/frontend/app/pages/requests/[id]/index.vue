@@ -104,13 +104,21 @@ v-if="actionError" color="error" variant="soft" icon="i-lucide-circle-alert"
 						Поставщики <span class="font-normal text-muted tabular-nums">{{ suppliers.length }}</span>
 					</h2>
 					<UButton
-						v-if="canManageMailingSelection"
+						v-if="canManageMailingSelection && enabledCount > 0"
+						size="sm"
+						:variant="showOnlySelected ? 'soft' : 'ghost'"
+						:color="showOnlySelected ? 'primary' : 'neutral'"
+						:label="`Выбранные · ${enabledCount}`"
+						@click="toggleOnlySelected"
+					/>
+					<UButton
+						v-if="canManageMailingSelection && enabledCount > 0"
 						size="sm"
 						variant="ghost"
-						:color="enabledCount === 0 ? 'primary' : 'neutral'"
-						:disabled="updatingToggle || (enabledCount === 0 ? !canSelectMoreSuppliers : false)"
-						:label="enabledCount === 0 ? 'Выбрать все' : 'Снять все'"
-						@click="enabledCount === 0 ? selectAll() : deselectAll()"
+						color="neutral"
+						:disabled="updatingToggle"
+						label="Снять все"
+						@click="deselectAll"
 					/>
 					<UButton
 						color="neutral"
@@ -168,7 +176,7 @@ v-if="request.status == RequestStatus.DRAFT" size="lg" variant="outline" color="
 								leading-icon="i-lucide-send"
 								:disabled="!canLaunchMailing"
 								@click="openMailing">
-								Сформировать запрос поставщикам
+								Отправить запрос{{ pendingEnabledCount ? ` · ${pendingEnabledCount}` : '' }}
 							</UButton>
 						</span>
 					</UTooltip>
@@ -223,7 +231,7 @@ color="neutral" variant="soft" icon="i-lucide-lock" class="mb-4 max-sm:hidden"
 				<div v-else-if="request.status === RequestStatus.DRAFT || request.status === RequestStatus.ACTIVE">
 					<UAlert
 color="info" variant="soft" icon="i-lucide-info" class="mb-4"
-						description="Отправляйте запросы только подходящим компаниям. Нерелевантные письма могут негативно влиять на репутацию вашей компании." />
+						description="Отправляйте запросы только подходящим компаниям." />
 				</div>
 			</div>
 
@@ -265,12 +273,12 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 					</UButton>
 					<UButton
 						size="sm"
-						variant="ghost"
-						color="primary"
-						:disabled="updatingToggle || !canSelectMoreSuppliers"
-						@click="selectAll"
+						:variant="showOnlySelected ? 'soft' : 'ghost'"
+						:color="showOnlySelected ? 'primary' : 'neutral'"
+						:disabled="!showOnlySelected && enabledCount === 0"
+						@click="toggleOnlySelected"
 					>
-						Выбрать все
+						Выбранные · {{ enabledCount }}
 					</UButton>
 				</template>
 			</div>
@@ -472,6 +480,7 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 
 							<template #status-cell="{ row }">
 								<UBadge
+v-if="row.original.sent_status !== RequestSupplierStatus.PENDING"
 :color="getSupplierStatusColor(row.original.sent_status)" variant="subtle"
 									size="sm">
 									{{ getSupplierStatusLabel(row.original.sent_status) }}
@@ -741,7 +750,7 @@ const supplierActionHint = computed(() => {
 			: t('requests.mailingCompletedSubhint')
 	}
 	return suppliers.value.length
-		? 'Включите нужных и нажмите «Отправить запрос»'
+		? 'Отметьте подходящих и нажмите «Отправить запрос»'
 		: 'Добавьте поставщиков для рассылки'
 })
 
@@ -762,10 +771,18 @@ const sendButtonTooltip = computed(() => {
 	return ''
 })
 
+// «Выбранные · N»: only the suppliers switched on for the letter
+const showOnlySelected = ref(false)
+function toggleOnlySelected() {
+	showOnlySelected.value = !showOnlySelected.value
+}
+watch(() => suppliers.value.some(s => s.is_enabled), (any) => { if (!any) showOnlySelected.value = false })
+
 const filteredSuppliers = computed(() => {
-	if (!supplierSearch.value) return suppliers.value
+	const base = showOnlySelected.value ? suppliers.value.filter(s => s.is_enabled) : suppliers.value
+	if (!supplierSearch.value) return base
 	const q = supplierSearch.value.toLowerCase()
-	return suppliers.value.filter(s =>
+	return base.filter(s =>
 		s.supplier?.company_name?.toLowerCase().includes(q) ||
 		s.supplier?.main_email?.toLowerCase().includes(q) ||
 		s.supplier?.domain?.toLowerCase().includes(q)
@@ -814,21 +831,6 @@ const testPlanSelectableLimit = computed(() =>
 	testPlanMaxSelectableSuppliers(subscription.value, manualSupplierCount.value),
 )
 
-const canSelectMoreSuppliers = computed(() => {
-	if (emailRemaining.value === 0) return false
-	const hasUnlockable = filteredSuppliers.value.some(
-		(s) => !s.is_enabled && !isSupplierRowLocked(s),
-	)
-	if (!hasUnlockable) return false
-	if (emailRemaining.value != null && pendingEnabledCount.value >= emailRemaining.value) {
-		return false
-	}
-	const selectableLimit = testPlanSelectableLimit.value
-	if (selectableLimit != null && enabledCount.value >= selectableLimit) {
-		return false
-	}
-	return true
-})
 const emailQuotaFooter = computed(() => {
 	const sub = subscription.value
 	const limit = effectiveEmailLimit(sub)
@@ -1075,7 +1077,6 @@ async function toggleAll(enabled: boolean) {
 	await updateSuppliersEnabled(candidates.map(s => s.id), true)
 }
 
-const selectAll = () => toggleAll(true)
 const deselectAll = () => toggleAll(false)
 
 const searching = ref(false)

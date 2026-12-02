@@ -1,6 +1,6 @@
 <template>
 	<UContainer class="pb-6 md:py-8 lg:py-12">
-		<div class="max-w-3xl mx-auto">
+		<div class="mx-auto max-w-3xl md:max-w-6xl">
 			<AppMobileBar
 				v-model:search="search"
 				title="Запросы"
@@ -74,10 +74,8 @@
 			<div class="mb-4 hidden flex-row items-center justify-between gap-3 sm:mb-6 md:flex">
 				<div>
 					<h1 class="text-2xl font-bold text-highlighted sm:text-3xl">
-						<span class="lg:hidden">Запросы</span>
-						<span class="hidden lg:inline">История запросов</span>
+						Запросы
 					</h1>
-					<p class="mt-1 text-sm text-muted">Все ваши поисковые запросы и статусы</p>
 				</div>
 				<div class="flex items-center gap-3">
 					<UInput
@@ -101,6 +99,25 @@
 				</div>
 			</div>
 
+			<!-- computers: the same «Показать» and sorting as the phone filter sheet -->
+			<div class="mb-3 hidden flex-wrap items-center gap-2 md:flex" role="group" aria-label="Фильтр запросов">
+				<UButton
+					v-for="o in REQUEST_SHOW_OPTIONS"
+					:key="o.value"
+					size="sm"
+					:color="listFilter.show === o.value ? 'primary' : 'neutral'"
+					:variant="listFilter.show === o.value ? 'soft' : 'outline'"
+					class="rounded-full"
+					@click="() => { listFilter.show = o.value }"
+				>{{ o.label }}</UButton>
+				<USelect
+					v-model="listFilter.sort"
+					:items="REQUEST_SORT_OPTIONS"
+					size="sm"
+					class="ml-auto w-48"
+					aria-label="Сортировка"
+				/>
+			</div>
 
 			<div v-if="loadingHistory" class="space-y-3">
 				<USkeleton v-for="i in 8" :key="i" class="h-18 w-full rounded-xl" />
@@ -162,114 +179,72 @@
 					</li>
 				</ul>
 
-				<div class="hidden space-y-2 md:block">
-					<UCard
-						v-for="req in items"
+				<!-- computers: a table like a mail folder; each row is a link, so it
+				     opens in a new tab with Ctrl/middle click -->
+				<p v-if="!visibleItems.length" class="hidden py-10 text-center text-sm text-muted md:block">
+					По этим фильтрам запросов нет.
+				</p>
+				<div v-else class="hidden overflow-hidden rounded-xl border border-default md:block">
+					<div class="grid grid-cols-[minmax(0,1fr)_8.5rem_11rem_6.5rem_7rem] items-center gap-3 border-b border-default bg-elevated/40 px-4 py-2 text-xs font-semibold text-muted">
+						<span>Запрос</span>
+						<span>Статус</span>
+						<span>Письма</span>
+						<span class="text-right">Дата</span>
+						<span />
+					</div>
+					<div
+						v-for="req in visibleItems"
 						:key="req.id"
-						class="group cursor-pointer hover:shadow-md transition-all hover:-translate-y-px"
-						@click="openRequest(req)"
+						class="group relative grid grid-cols-[minmax(0,1fr)_8.5rem_11rem_6.5rem_7rem] items-center gap-3 border-b border-default/60 px-4 py-2.5 last:border-b-0 hover:bg-elevated/50"
 					>
-						<div class="flex items-center gap-3 sm:gap-4">
-							<div
-								class="w-10 h-10 rounded-xl bg-primary/10 hidden sm:flex items-center justify-center shrink-0 relative"
-							>
-								<UIcon name="i-lucide-package-search" class="w-5 h-5 text-primary" />
+						<NuxtLink :to="requestLink(req)" class="min-w-0 after:absolute after:inset-0" :aria-label="req.query">
+							<span class="flex items-center gap-2">
+								<span
+									class="truncate text-sm"
+									:class="hasUnreadMessages(req) ? 'font-semibold text-highlighted' : 'font-medium text-default'"
+								>{{ req.query }}</span>
 								<span
 									v-if="hasUnreadMessages(req)"
-									class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-default"
-								/>
-							</div>
-							<div class="flex-1 min-w-0">
-								<div class="mb-1 flex items-start gap-2 sm:mb-0.5 sm:items-center">
-									<p class="min-w-0 flex-1 font-semibold leading-snug line-clamp-2 sm:flex-none sm:truncate">{{ req.query }}</p>
-									<span
-										v-if="hasUnreadMessages(req)"
-										class="shrink-0 rounded-full bg-orange-700 px-2 py-0.5 text-xs font-bold text-white sm:hidden"
-									>{{ unreadLabel(req) }}</span>
-									<UBadge
-										:color="getRequestStatusColor(req.status)"
-										variant="subtle"
-										size="sm"
-										class="hidden shrink-0 sm:inline-flex"
-									>
-										{{ getRequestStatusLabel(req.status) }}
-									</UBadge>
-								</div>
-								<UBadge
-									:color="getRequestStatusColor(req.status)"
-									variant="subtle"
-									size="sm"
-									class="mb-1 sm:hidden"
-								>
-									{{ getRequestStatusLabel(req.status) }}
-								</UBadge>
-								<p class="text-xs text-muted flex items-center gap-2 flex-wrap">
-									<span class="flex items-center gap-1">
-										<UIcon name="i-lucide-map-pin" class="w-3 h-3" />
-										{{ titleCaseWords(req.delivery_region) }}
-									</span>
-									<span>·</span>
-									<span class="flex items-center gap-1">
-										<UIcon name="i-lucide-calendar" class="w-3 h-3" />
-										{{ formatDate(req.created_at) }}
-									</span>
-									<template v-if="showMessageStats(req)">
-										<span>·</span>
-										<span class="flex items-center gap-1 text-primary">
-											<UIcon name="i-lucide-inbox" class="w-3 h-3" />
-											{{ requestMessageStatsLabel(req) }}
-										</span>
-									</template>
-								</p>
-							</div>
-							<!-- phones: no hover, so "Завершить" lives in an always visible menu -->
-							<UDropdownMenu
-								v-if="req.status !== RequestStatus.CLOSED"
-								:items="mobileCardMenu(req)"
-								class="sm:hidden"
-							>
+									class="shrink-0 rounded-full bg-orange-700 px-1.5 text-[11px] leading-[18px] font-bold text-white"
+								>{{ unreadLabel(req) }}</span>
+							</span>
+							<span v-if="req.last_reply_from" class="mt-0.5 block truncate text-xs text-muted">
+								<span :class="hasUnreadMessages(req) ? 'font-semibold text-highlighted' : 'font-medium text-default'">{{ replySender(req.last_reply_from) }}:</span>
+								{{ req.last_reply_preview }}
+							</span>
+							<span v-else class="mt-0.5 block truncate text-xs text-muted">{{ titleCaseWords(req.delivery_region) }}</span>
+						</NuxtLink>
+						<span class="flex items-center gap-1.5 text-xs text-muted">
+							<span class="size-1.5 shrink-0 rounded-full" :class="badgeDotClass(getRequestStatusColor(req.status))" />
+							{{ getRequestStatusLabel(req.status) }}
+						</span>
+						<span class="truncate text-xs text-muted tabular-nums">{{ showMessageStats(req) ? compactStatsLabel(req) : '' }}</span>
+						<span class="text-right text-xs text-muted tabular-nums">{{ formatShortDate(req.last_reply_at || req.created_at) }}</span>
+						<span class="relative z-10 flex justify-end">
+							<template v-if="req.status !== RequestStatus.CLOSED">
 								<UButton
+									:color="confirmCloseId === req.id ? 'warning' : 'neutral'"
+									variant="ghost"
+									size="xs"
+									:leading-icon="confirmCloseId === req.id ? 'i-lucide-check' : 'i-lucide-lock'"
+									:label="confirmCloseId === req.id ? 'Подтвердить' : 'Завершить'"
+									:loading="closingId === req.id"
+									class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+									:class="confirmCloseId === req.id ? 'opacity-100' : ''"
+									@click.stop="handleCloseClick(req.id)"
+								/>
+								<UButton
+									v-if="confirmCloseId === req.id"
 									color="neutral"
 									variant="ghost"
-									icon="i-lucide-ellipsis-vertical"
-									size="lg"
-									class="-mr-2 sm:hidden"
-									aria-label="Действия с запросом"
-									:loading="closingId === req.id"
-									@click.stop
+									size="xs"
+									icon="i-lucide-x"
+									aria-label="Отмена"
+									@click.stop="confirmCloseId = null"
 								/>
-							</UDropdownMenu>
-							<div class="hidden items-center gap-1 shrink-0 sm:flex">
-								<template v-if="req.status !== RequestStatus.CLOSED">
-									<UButton
-										:color="confirmCloseId === req.id ? 'warning' : 'neutral'"
-										variant="ghost"
-										size="md"
-										:leading-icon="confirmCloseId === req.id ? 'i-lucide-check' : 'i-lucide-lock'"
-										:label="confirmCloseId === req.id ? 'Подтвердить' : 'Завершить'"
-										:loading="closingId === req.id"
-										class="opacity-0 group-hover:opacity-100"
-										:class="confirmCloseId === req.id ? 'opacity-100' : ''"
-										@click.stop="handleCloseClick(req.id)"
-									/>
-									<UIcon
-										v-if="confirmCloseId !== req.id"
-										name="i-lucide-chevron-right"
-										class="w-4 h-4 text-muted"
-									/>
-									<UButton
-										v-if="confirmCloseId === req.id"
-										color="neutral"
-										variant="ghost"
-										size="xs"
-										icon="i-lucide-x"
-										@click.stop="confirmCloseId = null"
-									/>
-								</template>
-								<UIcon v-else name="i-lucide-chevron-right" class="w-4 h-4 text-muted" />
-							</div>
-						</div>
-					</UCard>
+							</template>
+						</span>
+					</div>
 				</div>
 
 				<div ref="sentinel" class="h-4 mt-2" />
@@ -308,7 +283,7 @@ import {
 	RequestHistoryGroup,
 	RequestStatus,
 } from '#shared/types'
-import { pluralizeLetters, pluralizeSuppliersGenitive, titleCaseWords } from '#shared/utils/textFormat'
+import { titleCaseWords } from '#shared/utils/textFormat'
 import {
 	applyRequestFilter,
 	DEFAULT_REQUEST_FILTER,
@@ -320,10 +295,8 @@ import {
 	type RequestListFilter,
 } from '#shared/utils/requestListFilter'
 import { subscriptionPlansPath } from '#shared/utils/subscriptionDisplay'
-import { t } from '~/constants/translations'
 
 const { post, get } = useApi()
-const { formatDate } = useFormatDate()
 const { user, ensureLoaded: ensureUserLoaded } = useCurrentUser()
 onMounted(() => { void ensureUserLoaded() })
 
@@ -352,18 +325,6 @@ function showMessageStats(req: RequestResponse): boolean {
 		|| req.status === RequestStatus.CLOSED
 		|| (req.supplier_messages_incoming ?? 0) > 0
 	)
-}
-
-// letters sent and the suppliers who answered; several replies from one
-// supplier count once
-function requestMessageStatsLabel(req: RequestResponse): string {
-	const sent = req.supplier_messages_sent ?? 0
-	const suppliers = req.supplier_messages_incoming_suppliers ?? 0
-	return t(suppliers > 0 ? 'requests.sentLettersStats' : 'requests.sentLettersNoReplies')
-		.replace('{sent}', String(sent))
-		.replace('{sentLabel}', pluralizeLetters(sent))
-		.replace('{suppliers}', String(suppliers))
-		.replace('{suppliersLabel}', pluralizeSuppliersGenitive(suppliers))
 }
 
 function unreadLabel(req: RequestResponse): string {
@@ -400,16 +361,16 @@ function hasUnreadMessages(req: RequestResponse): boolean {
 	return (req.supplier_messages_unread ?? 0) > 0
 }
 
-function openRequest(req: RequestResponse) {
-	if (
-		req.status === RequestStatus.QUEUED
+/** Where a request opens: its answers once letters went out, else the supplier list. */
+function requestLink(req: RequestResponse): string {
+	const sent = req.status === RequestStatus.QUEUED
 		|| req.status === RequestStatus.COMPLETED
 		|| req.status === RequestStatus.CLOSED
-	) {
-		navigateTo(`/requests/${req.id}/responses`)
-	} else {
-		navigateTo(`/requests/${req.id}`)
-	}
+	return sent ? `/requests/${req.id}/responses` : `/requests/${req.id}`
+}
+
+function openRequest(req: RequestResponse) {
+	navigateTo(requestLink(req))
 }
 
 const PAGE_SIZE = 10
