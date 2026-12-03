@@ -156,12 +156,17 @@ const MARKETING_ROUTES = new Set(['/', '/product', '/security', '/contacts', '/f
 const isLandingPage = computed(() =>
 	MARKETING_ROUTES.has(route.path) || route.path.startsWith('/s/'),
 )
-// phones: bottom tab bar on the main screens; a request's own screens keep
-// the whole height for their content and a back button
+// phones: the bottom tab bar is on every screen, the request's own too, so
+// there is always a way out (owner 2026-12-03). Not on the sign-in and
+// first-setup screens, and not while a screen asks for the whole height
+// (an open letter with the reply box: useMobileTabBar().hide)
+const tabBarHidden = useState<boolean>('mobile-tabbar-hidden', () => false)
+watch(() => route.path, () => { tabBarHidden.value = false })
 const showTabBar = computed(() =>
 	auth.isAuthenticated.value
-	&& !route.params.id
-	&& route.path !== '/auth',
+	&& route.path !== '/auth'
+	&& route.path !== '/welcome'
+	&& !tabBarHidden.value,
 )
 // the supplier replies screen hides the footer everywhere; on phones a
 // signed-in user never sees the site header: the tab bar is the navigation

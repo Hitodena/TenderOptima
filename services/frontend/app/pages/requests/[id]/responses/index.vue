@@ -1,6 +1,9 @@
 <template>
 	<div class="w-full">
-		<div class="fixed inset-x-0 bottom-0 top-0 md:top-14 lg:top-20 z-10 flex flex-col overflow-hidden bg-default">
+		<div
+			class="fixed inset-x-0 top-0 md:top-14 lg:top-20 z-10 flex flex-col overflow-hidden bg-default"
+			:class="tabBarHidden ? 'bottom-0' : 'bottom-16 lg:bottom-0'"
+		>
 			<UContainer class="max-w-[1600px] py-0 flex flex-1 flex-col min-h-0 h-full w-full">
 				<!-- phones: one compact bar — back, title, search/Excel and «⋯»;
 				     under it the section switch, with the comparison view toggle
@@ -263,7 +266,7 @@ v-else-if="sortedThreads.length === 0"
 							type="button"
 							class="flex-1 min-w-0 text-left pl-3 md:pl-4 pr-1 py-2.5 md:py-3 hover:bg-elevated/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50"
 							:aria-current="selectedRsId === thread.rs_id ? 'true' : undefined"
-							@click="selectThread(thread.rs_id)">
+							@click="openThreadFromList(thread.rs_id)">
 						<div class="flex items-start gap-2.5 md:gap-3">
 							<span
 								class="mt-0.5 size-7 rounded-full md:mt-0 md:size-9 md:rounded-lg grid place-items-center shrink-0 text-[10px] md:text-xs font-bold"
@@ -1578,14 +1581,61 @@ function onMobileBack(e?: Event) {
 function openThreadFromComparison(s: { rs_id: string }) {
 	selectThread(s.rs_id)
 	threadFromComparison.value = true
+	pushPhoneLayer('thread')
 }
-function closeMobileThread() {
+function openThreadFromList(rsId: string) {
+	selectThread(rsId)
+	pushPhoneLayer('thread')
+}
+function closeThreadNow() {
 	selectedRsId.value = null
 	if (threadFromComparison.value) {
 		threadFromComparison.value = false
 		mainTab.value = 'comparison'
 	}
 }
+// the arrow and the phone's own «назад» do the same: one level up. An open
+// letter and a supplier's card are a step in the history (?thread / ?card),
+// so the system back closes them instead of leaving the page (owner 2026-12-03)
+const router = useRouter()
+function pushPhoneLayer(key: 'thread' | 'card') {
+	if (!isMobile.value || route.query[key]) return
+	// no hash: «#rs/message» is not a selector the router could scroll to
+	void router.push({ query: { ...route.query, [key]: '1' } })
+}
+function popPhoneLayer(key: 'thread' | 'card') {
+	if (!route.query[key]) return false
+	const state = typeof window !== 'undefined' ? window.history.state : null
+	if (state?.back) {
+		router.back()
+	} else {
+		const query = Object.fromEntries(Object.entries(route.query).filter(([k]) => k !== key))
+		void router.replace({ query })
+	}
+	return true
+}
+function closeMobileThread() {
+	if (!popPhoneLayer('thread')) closeThreadNow()
+}
+watch(() => route.query.thread, (open, was) => {
+	if (was && !open && selectedRsId.value && isMobile.value) closeThreadNow()
+})
+watch(comparisonView, (view, old) => {
+	if (view === 'card' && old === 'param') pushPhoneLayer('card')
+	else if (view === 'param' && route.query.card) popPhoneLayer('card')
+})
+watch(() => route.query.card, (open, was) => {
+	if (was && !open && comparisonView.value === 'card') comparisonView.value = 'param'
+})
+// phones: the bottom tab bar stays, except over an open letter — there the
+// reply box is at the bottom (owner 2026-12-03)
+const tabBarHidden = useState<boolean>('mobile-tabbar-hidden', () => false)
+watch(
+	() => isMobile.value && Boolean(selectedRsId.value) && mainTab.value === 'thread',
+	(hide) => { tabBarHidden.value = hide },
+	{ immediate: true },
+)
+onBeforeUnmount(() => { tabBarHidden.value = false })
 const mobileSearchOpen = ref(false)
 const mobileSearchInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
 async function openMobileSearch() {
@@ -1996,10 +2046,13 @@ function openSourceEmail(supplier: ComparisonSupplier, req: string) {
 		? `${supplier.rs_id}/${messageId}`
 		: supplier.rs_id
 	if (typeof window !== 'undefined') {
-		window.location.hash = hash
+		// replace, not add: every opened letter used to become a step of the
+		// browser's «назад» (owner 2026-12-03)
+		history.replaceState(history.state, '', `${location.pathname}${location.search}#${hash}`)
 	}
 	handledHash = hash
 	selectThread(supplier.rs_id, messageId)
+	pushPhoneLayer('thread')
 }
 
 async function markThreadRead(rsId: string) {

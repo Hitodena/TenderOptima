@@ -39,6 +39,16 @@
 }
 
 @theme static {
+	/* screen widths in px, not rem: rem follows the browser's text size, so
+	   on a phone with a changed text size the styles took it for a computer
+	   while the page scripts (px) took it for a phone — the desktop header
+	   covered the phone screens (owner's phone, 2026-12-03) */
+	--breakpoint-sm: 640px;
+	--breakpoint-md: 768px;
+	--breakpoint-lg: 1024px;
+	--breakpoint-xl: 1280px;
+	--breakpoint-2xl: 1536px;
+
 	--animate-marquee: marquee 60s linear infinite;
 	--animate-marquee-reverse: marquee-reverse 60s linear infinite;
 

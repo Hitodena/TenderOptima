@@ -10,6 +10,7 @@
 			class="relative flex min-h-16 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors"
 			:class="tab.active ? 'font-semibold text-primary' : 'font-medium text-muted'"
 			:aria-current="tab.active ? 'page' : undefined"
+			@click="onTabClick(tab.to)"
 		>
 			<UIcon :name="tab.icon" class="size-6" />
 			<span>{{ tab.label }}</span>
@@ -169,9 +170,18 @@ const moduleItems = computed(() => {
 	]
 	if (user.value?.is_admin) {
 		items.push({ label: 'Конструктор ТЗ', icon: 'i-lucide-file-plus-2', to: '/tz-creation' })
+		// the desktop header has it; on a phone the header is gone (owner 2026-12-03)
+		items.push({ label: 'Админка', icon: 'i-lucide-shield', to: '/admin' })
 	}
 	return items
 })
+
+// the tab of the screen already open: back to the top of it
+function onTabClick(to: string) {
+	if (route.path === to && typeof window !== 'undefined') {
+		window.scrollTo({ top: 0, behavior: 'smooth' })
+	}
+}
 
 const moreActive = computed(() =>
 	['/tz-analysis', '/tz-creation', '/profile', '/subscription', '/admin'].some(p => route.path.startsWith(p)),

@@ -1,5 +1,5 @@
 <template>
-	<UContainer class="py-4 sm:py-8" :class="mobileBarVisible ? 'pb-28 sm:pb-8' : ''">
+	<UContainer class="py-4 sm:py-8" :class="mobileBarVisible ? 'pb-44 sm:pb-8' : ''">
 
 		<template v-if="loading">
 			<div class="space-y-4">
@@ -610,10 +610,10 @@ v-else size="sm" color="error" variant="ghost" icon="i-lucide-trash-2"
 			</div>
 			</UCard>
 
-			<!-- phones: the main action is always at hand -->
+			<!-- phones: the main action is always at hand, right above the tab bar -->
 			<div
 				v-if="mobileBarVisible"
-				class="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2.5 border-t border-default bg-default/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:hidden"
+				class="fixed inset-x-0 bottom-16 z-30 flex items-center gap-2.5 border-t border-default bg-default/95 px-4 py-3 backdrop-blur sm:hidden"
 			>
 				<UDropdownMenu v-if="canManageSuppliers" :items="addSupplierMenu">
 					<UButton
