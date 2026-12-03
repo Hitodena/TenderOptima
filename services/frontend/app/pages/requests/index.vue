@@ -52,7 +52,7 @@
 
 						<!-- how to write a query, on examples; a click fills the field.
 						     Only the first HINT_VIEWS visits to this screen (owner 2026-12-03) -->
-						<div v-if="showFirstHint && !spotlight" class="rounded-xl bg-primary/5 p-3 ring-1 ring-primary/20">
+						<div v-if="showFirstHint" class="rounded-xl bg-primary/5 p-3 ring-1 ring-primary/20">
 							<p class="text-sm font-semibold text-highlighted">Напишите, что хотите купить</p>
 							<p class="mt-0.5 text-sm text-muted">Так, как товар называют продавцы. Чем точнее, тем меньше лишних компаний.</p>
 							<ul class="mt-2 space-y-1 text-sm">
@@ -64,12 +64,11 @@
 							</ul>
 						</div>
 
-						<!-- a new user's very first visit: the field is lit up like a step of
-						     the tour, the rest of the screen dimmed (owner 2026-12-03) -->
-						<div
-							:class="spotlight ? 'relative z-[81] -m-2 rounded-xl bg-default p-2 ring-4 ring-sky-400' : ''"
-						>
-						<UFormField label="Что ищете?" name="query" required>
+						<UFormField name="query" required>
+							<!-- the rules «i» sits by the label, not inside the field (owner 2026-12-03) -->
+							<template #label>
+								<span class="inline-flex items-center gap-1.5">Что ищете? <SearchQueryRulesHint /></span>
+							</template>
 							<UInput
 								v-model="form.query"
 								placeholder="Промышленные насосы, картонные коробки..."
@@ -77,27 +76,8 @@
 								size="lg"
 								class="w-full"
 								:disabled="!canStartSearch"
-							>
-								<template #trailing>
-									<SearchQueryRulesHint />
-								</template>
-							</UInput>
+							/>
 						</UFormField>
-						<div v-if="spotlight" class="mt-3 space-y-2">
-							<p class="text-xs font-semibold text-primary">Обучение</p>
-							<p class="text-lg font-bold leading-snug text-highlighted">Напишите, что хотите купить</p>
-							<p class="text-sm text-muted">Так, как товар называют продавцы. Например:</p>
-							<ul class="space-y-1 text-sm">
-								<li v-for="ex in QUERY_EXAMPLES" :key="ex.good" class="flex flex-wrap items-center gap-x-2">
-									<UIcon name="i-lucide-check" class="size-4 text-success" />
-									<button type="button" class="font-medium text-primary hover:underline" @click="useExample(ex.good)">{{ ex.good }}</button>
-									<span class="text-muted">а не «{{ ex.bad }}»</span>
-								</li>
-							</ul>
-							<UButton size="lg" block label="Понятно" @click="spotlight = false" />
-						</div>
-						</div>
-						<div v-if="spotlight" class="fixed inset-0 z-[80] bg-slate-900/55" aria-hidden="true" @click="spotlight = false" />
 
 						<UFormField label="Регион поиска" name="delivery_region" required>
 							<UInput
@@ -161,25 +141,22 @@ const QUERY_EXAMPLES = [
 	{ good: 'кварцевые трубки', bad: 'стекло' },
 ]
 // the examples are shown on the first HINT_VIEWS visits to this screen
-// (this device); a user who has never searched first gets the lit-up field
+// (this device); no lit-up field — it only added a second press (owner 2026-12-03)
 const HINT_KEY = 'to:first-search-hint-done'
 const VIEWS_KEY = 'to:search-hint-views'
 const HINT_VIEWS = 3
 const showFirstHint = ref(false)
-const spotlight = ref(false)
 onMounted(() => {
 	try {
 		const views = Number(localStorage.getItem(VIEWS_KEY) || '0') + 1
 		localStorage.setItem(VIEWS_KEY, String(views))
 		showFirstHint.value = views <= HINT_VIEWS
-		spotlight.value = views === 1 && localStorage.getItem(HINT_KEY) !== '1'
 	} catch {
 		showFirstHint.value = false
 	}
 })
 function useExample(text: string) {
 	form.query = text
-	spotlight.value = false
 }
 
 const canStartSearch = computed(() =>
@@ -196,7 +173,6 @@ const module1BlockReason = computed(() =>
 )
 
 async function handleSearch() {
-	spotlight.value = false
 	try { localStorage.setItem(HINT_KEY, '1') } catch { /* private mode */ }
 	if (loading.value || !canStartSearch.value) return
 	searchError.value = null
