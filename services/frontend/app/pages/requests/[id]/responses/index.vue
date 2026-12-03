@@ -233,6 +233,13 @@
 					</div>
 
 					<div
+v-else-if="mailingInProgress && sortedThreads.length === 0"
+						class="flex flex-col items-center justify-center py-12 gap-2 px-4 text-center">
+						<UIcon name="i-lucide-loader" class="size-7 animate-spin text-primary" />
+						<p class="text-sm font-medium text-highlighted">Письма отправляются</p>
+						<p class="text-xs text-muted">Обычно до минуты. Потом здесь появятся поставщики и ваше письмо.</p>
+					</div>
+					<div
 v-else-if="sortedThreads.length === 0"
 						class="flex flex-col items-center justify-center py-12 gap-2 px-4">
 						<UIcon name="i-lucide-mail-open" class="w-8 h-8 text-muted opacity-40" />
@@ -1426,7 +1433,7 @@ import type {
 	TZAnalysisStatus,
 	UserResponse,
 } from '#shared/types'
-import { TZAnalysisRunStatus, getTzItemStatusColor } from '#shared/types'
+import { RequestStatus, TZAnalysisRunStatus, getTzItemStatusColor } from '#shared/types'
 import {
 	buildComparisonSupplierLetterBody,
 	buildEmailMismatchLetterBody,
@@ -1709,11 +1716,37 @@ const hasRequirements = computed(
 	() => requestParams.value === null || requestParams.value.length > 0,
 )
 
+// letters still going out (request «queued»): say so, ask every 4 s, and
+// when they are out say that too (owner 2026-12-03)
+const mailingInProgress = ref(false)
+useIntervalFn(async () => {
+	if (!mailingInProgress.value) return
+	try {
+		const req = await get<RequestResponse>(`/requests/${id}`)
+		if (req.status === RequestStatus.QUEUED) return
+		mailingInProgress.value = false
+		await fetchThreads(true)
+		const sent = threads.value.length
+		toast.add({
+			title: sent
+				? `Письма отправлены: ${sent} ${pluralizeSuppliersDative(sent)}`
+				: 'Рассылка завершена',
+			description: 'Ждите ответов: они появятся здесь, сервис разберёт их сам.',
+			color: 'success',
+			icon: 'i-lucide-mail-check',
+		})
+		if (!selectedRsId.value && !isMobile.value) selectDefaultThread()
+	} catch {
+		// next tick asks again
+	}
+}, 4000)
+
 async function fetchRequestParams() {
 	try {
 		const request = await get<RequestResponse>(`/requests/${id}`)
 		requestQuery.value = request.query
 		isDemo.value = Boolean(request.is_demo)
+		mailingInProgress.value = request.status === RequestStatus.QUEUED
 		const params = request.additional_params
 		requestParams.value = Array.isArray(params)
 			? params.filter(p => typeof p === 'string' && p.trim())

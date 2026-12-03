@@ -765,7 +765,8 @@ function loadFromRequest() {
 
 // letter check step: who the letter is from and the reminder to silent ones
 const senderName = ref("")
-const remindEnabled = ref(true)
+// off by default: the buyer turns it on (owner 2026-12-03)
+const remindEnabled = ref(false)
 const reminderText = ref("")
 const originalReminderText = ref("")
 
