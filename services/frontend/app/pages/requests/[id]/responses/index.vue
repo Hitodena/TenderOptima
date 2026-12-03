@@ -236,8 +236,8 @@
 v-else-if="mailingInProgress && sortedThreads.length === 0"
 						class="flex flex-col items-center justify-center py-12 gap-2 px-4 text-center">
 						<UIcon name="i-lucide-loader" class="size-7 animate-spin text-primary" />
-						<p class="text-sm font-medium text-highlighted">Письма отправляются</p>
-						<p class="text-xs text-muted">Обычно до минуты. Потом здесь появятся поставщики и ваше письмо.</p>
+						<p class="text-sm font-medium text-highlighted">Идёт отправка писем.</p>
+						<p class="text-xs text-muted">Ответы поставщиков будут показаны в секции слева.</p>
 					</div>
 					<div
 v-else-if="sortedThreads.length === 0"
