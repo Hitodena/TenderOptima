@@ -860,7 +860,8 @@ const searchedSuppliers = computed(() => {
 		s.supplier?.domain?.toLowerCase().includes(q)
 	)
 	// the buyer's own (by hand, from the base) on top; then, for Belarus,
-	// Belarusian sites; then the model's marks (owner 2026-12-03)
+	// Belarusian sites — the others only lower, never folded; then the
+	// model's marks of older searches (owner 2026-12-03)
 	const rank = (s: RequestSupplierResponse) =>
 		(isManualSupplierSource(s.supplier?.from_source) ? 0 : 100)
 		+ (isForeignSite(s) ? 10 : 0)
@@ -868,8 +869,8 @@ const searchedSuppliers = computed(() => {
 	return [...found].sort((a, b) => rank(a) - rank(b))
 })
 
-// Belarus search: sites outside .by / .бел go under «возможно не по теме».
-// A Belarusian company on .com lands there too — folded, never removed.
+// Belarus search: sites outside .by / .бел go lower in the list, not folded:
+// a relevant site on .com or .ru is as good a supplier (owner 2026-12-03).
 const BELARUS_NAMES = new Set(['беларусь', 'белоруссия', 'рб', 'by', 'belarus'])
 const isBelarusSearch = computed(() => BELARUS_NAMES.has(
 	(request.value?.delivery_region ?? '').toLowerCase().replace(/ё/g, 'е').trim(),
@@ -881,7 +882,7 @@ function isForeignSite(s: RequestSupplierResponse): boolean {
 	return !(domain.endsWith('.by') || domain.endsWith('.бел') || domain.endsWith('.xn--90ais'))
 }
 const isFolded = (s: RequestSupplierResponse) =>
-	!s.is_enabled && (s.relevance === 'off' || isForeignSite(s))
+	!s.is_enabled && s.relevance === 'off'
 const offTopicHidden = computed(() => searchedSuppliers.value.filter(isFolded).length)
 const filteredSuppliers = computed(() => (showOffTopic.value
 	? searchedSuppliers.value

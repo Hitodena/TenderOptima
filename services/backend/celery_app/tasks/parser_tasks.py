@@ -277,18 +277,20 @@ async def run_parser_search(self, request_id: str) -> dict:
         )
         # off-topic rows («кварцевый камень» for «кварцевое стекло») are
         # folded for the buyer, not removed; rated outside the DB session
-        marks = await rate_relevance(
-            request_query,
-            [
-                {
-                    "domain": domain,
-                    "title": meaningful_title(result.found_title, domain)
-                    or result.page_title,
-                    "text": result.description,
-                }
-                for domain, result in candidates
-            ],
-        )
+        marks = {}
+        if config.relevance_enabled:
+            marks = await rate_relevance(
+                request_query,
+                [
+                    {
+                        "domain": domain,
+                        "title": meaningful_title(result.found_title, domain)
+                        or result.page_title,
+                        "text": result.description,
+                    }
+                    for domain, result in candidates
+                ],
+            )
         async with db_manager.session() as session:
             for idx, (domain, result) in enumerate(candidates):
                 supplier = await SupplierDAO.get_or_create_by_domain(

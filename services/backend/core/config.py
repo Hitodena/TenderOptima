@@ -75,6 +75,9 @@ class Config(BaseSettings):
     # supplier relevance after a search: a cheap model without reasoning is
     # enough (owner 2026-12-03); unset → ``openai_model``
     openai_model_relevance: str = ""
+    # the model check after a search is off: too expensive (owner 2026-12-03);
+    # RELEVANCE_ENABLED=true turns it back on
+    relevance_enabled: bool = False
     openai_base_url: str
 
     def openai_model_for_tz(self) -> str:
