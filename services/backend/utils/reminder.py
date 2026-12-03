@@ -80,3 +80,39 @@ def add_working_days(start: datetime, days: int) -> datetime:
 def reminder_due(first_sent_at: datetime, now: datetime) -> bool:
     """True once the reminder delay has passed since the first letter."""
     return now >= add_working_days(first_sent_at, REMINDER_AFTER_WORKING_DAYS)
+
+
+def reminder_letter(
+    reminder: str,
+    *,
+    signature: str | None,
+    first_letter: str | None,
+    first_sent_at: datetime | None,
+    subject: str | None,
+    sender: str | None,
+) -> str:
+    """The reminder with the buyer's details and the first letter quoted.
+
+    The first letter may never have reached the supplier, so it goes again
+    under the reminder, the way mail apps forward one (owner 2026-12-03).
+    The signature (company details) is added when the reminder text does
+    not carry it already.
+    """
+    parts = [reminder.strip()]
+    sign = (signature or "").strip()
+    if sign and sign not in reminder:
+        parts.append(sign)
+    original = (first_letter or "").strip()
+    if original:
+        head = ["-------- Исходное письмо --------"]
+        if sender:
+            head.append(f"От: {sender}")
+        if first_sent_at is not None:
+            local = first_sent_at.astimezone(LETTER_TIMEZONE)
+            head.append(
+                f"Дата: {format_letter_date(local.date())} {local:%Y}, {local:%H:%M}"
+            )
+        if subject:
+            head.append(f"Тема: {subject}")
+        parts.append("\n".join(head) + "\n\n" + original)
+    return "\n\n".join(parts) + "\n"

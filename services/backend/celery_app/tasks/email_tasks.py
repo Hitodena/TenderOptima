@@ -57,6 +57,7 @@ from backend.utils.email_preference_footer import (
     build_preference_urls,
 )
 from backend.utils.email_utils import (
+    build_business_info,
     build_outbound_subject,
     build_request_email_body,
     build_threading_headers,
@@ -69,7 +70,11 @@ from backend.utils.imap_poll import (
     build_mailbox_imap_id,
     build_poll_mailboxes,
 )
-from backend.utils.reminder import reminder_due, render_reminder
+from backend.utils.reminder import (
+    reminder_due,
+    reminder_letter,
+    render_reminder,
+)
 from backend.utils.short_id import generate_tid
 from backend.utils.subscription_usage import (
     outbound_email_remaining,
@@ -383,8 +388,26 @@ async def send_reminder(self, rs_id: str, body: str) -> dict:
         rs = await RequestSupplierDAO.get_by_id(session, rs_uuid)
         if not rs or not reminder_still_needed(rs):
             return {"status": "skipped", "rs_id": rs_id}
+    # the first letter (with the files) goes again under the reminder, in
+    # case it never arrived; the buyer's details are added (owner 2026-12-03)
+    user = rs.request.user
+    letter = reminder_letter(
+        body,
+        signature=user.business_info or build_business_info(user),
+        first_letter=rs.body_text,
+        first_sent_at=rs.sent_at,
+        subject=build_outbound_subject(rs.request, rs.tracking_id)
+        if rs.tracking_id
+        else None,
+        sender=user.company_name,
+    )
     result = await _send_thread_letter(
-        self, rs_id, body, None, label="reminder", mark_replied=False
+        self,
+        rs_id,
+        letter,
+        rs.request.attachment_paths or None,
+        label="reminder",
+        mark_replied=False,
     )
     if result.get("status") == "sent":
         async with db_manager.session() as session:
