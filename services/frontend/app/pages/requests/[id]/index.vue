@@ -290,7 +290,7 @@ color="info" variant="soft" icon="i-lucide-info" class="mb-4"
 					<UIcon name="i-lucide-loader" class="w-10 h-10 animate-spin text-warning" />
 					<p class="text-sm font-medium text-center">Поиск поставщиков</p>
 					<p class="text-xs text-center max-w-md">
-						Обычно до 2 минут. Если сервис поиска занят, повторим сами — страница обновится автоматически.
+						Обычно занимает до 2 минут.
 					</p>
 				</div>
 			</UCard>

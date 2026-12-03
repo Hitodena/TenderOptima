@@ -16,8 +16,9 @@
 							size="lg"
 							icon="i-lucide-chevron-left"
 							class="shrink-0"
-							:to="`/requests/${id}`"
-							aria-label="К заявке"
+							:to="mobileBackInPage ? undefined : `/requests/${id}`"
+							:aria-label="mobileBackInPage ? 'К сравнению' : 'К заявке'"
+							@click="onMobileBack"
 						/>
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-[15px] leading-tight font-semibold text-highlighted">
@@ -384,7 +385,7 @@ v-else-if="comparison.suppliers.length === 0"
 								:compliance="complianceForSupplier"
 								:currency-note="comparison.currency_note"
 								:has-mismatches="supplierHasLetterMismatches"
-								@open-thread="(s) => { mainTab = 'thread'; selectThread(s.rs_id) }"
+								@open-thread="openThreadFromComparison"
 								@letter="openLetterModal"
 								@improve="openImproveModal"
 								@winner="openWinnerModal"
@@ -766,8 +767,8 @@ size="sm" variant="outline" leading-icon="i-lucide-download"
 								variant="ghost"
 								icon="i-lucide-chevron-left"
 								class="-ml-2 shrink-0"
-								aria-label="К списку поставщиков"
-								@click="() => { selectedRsId = null }"
+								:aria-label="threadFromComparison ? 'К сравнению' : 'К списку поставщиков'"
+								@click="closeMobileThread"
 							/>
 							<span
 								class="hidden sm:grid w-9 h-9 rounded-lg place-items-center shrink-0 text-xs font-bold bg-primary/10 text-primary"
@@ -895,16 +896,8 @@ size="sm" variant="outline" leading-icon="i-lucide-download"
 							v-if="isMobile"
 							class="shrink-0 min-w-0 space-y-2 border-t border-default px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
 						>
-							<!-- the key step after reading a reply: all offers side by side -->
-							<UButton
-								v-if="threadFilterCounts.replied > 0"
-								block
-								size="lg"
-								leading-icon="i-lucide-scale"
-								@click="mainTab = 'comparison'"
-							>
-								{{ t('inbox.compareOffers') }} · {{ threadFilterCounts.replied }}
-							</UButton>
+							<!-- «Сравнить предложения» is not repeated here: the switch at the
+							     top already has «Сравнение» (owner 2026-12-03) -->
 							<UButton
 								v-if="mismatchChip === 'request'"
 								data-tour="request-missing"
@@ -1288,6 +1281,14 @@ v-else-if="!hasRequirements"
 								Добавить параметры
 							</UButton>
 						</div>
+						<!-- no reply yet: nothing to analyse, so no «Запустить анализ»
+						     that would do nothing (owner 2026-12-03) -->
+						<div
+							v-else-if="!latestIncomingId"
+							class="flex flex-col items-center justify-center py-8 gap-2 text-muted">
+							<UIcon name="i-lucide-mail-question" class="w-7 h-7 opacity-20" />
+							<p class="text-xs text-center">Поставщик ещё не ответил. Ответ разберём сами, как только он придёт.</p>
+						</div>
 						<div
 v-else-if="analysisNotReady && !extracting && !analysisPolling"
 							class="flex flex-col items-center justify-center py-8 gap-3 text-muted">
@@ -1558,6 +1559,33 @@ const comparisonViewItems = [
 	{ value: 'param' as const, icon: 'i-lucide-list-ordered', ariaLabel: 'По параметру' },
 	{ value: 'card' as const, icon: 'i-lucide-gallery-horizontal', ariaLabel: 'По поставщикам' },
 ]
+// phones: «назад» goes one step back inside the comparison — a supplier's
+// card back to the list by parameter, a thread opened from the comparison
+// back to the comparison — not out to the found companies (owner 2026-12-03)
+const comparisonCardFromList = ref(false)
+const threadFromComparison = ref(false)
+watch(comparisonView, (v, old) => {
+	comparisonCardFromList.value = v === 'card' && old === 'param'
+})
+const mobileBackInPage = computed(() =>
+	mainTab.value === 'comparison' && comparisonView.value === 'card' && comparisonCardFromList.value,
+)
+function onMobileBack(e?: Event) {
+	if (!mobileBackInPage.value) return
+	e?.preventDefault()
+	comparisonView.value = 'param'
+}
+function openThreadFromComparison(s: { rs_id: string }) {
+	selectThread(s.rs_id)
+	threadFromComparison.value = true
+}
+function closeMobileThread() {
+	selectedRsId.value = null
+	if (threadFromComparison.value) {
+		threadFromComparison.value = false
+		mainTab.value = 'comparison'
+	}
+}
 const mobileSearchOpen = ref(false)
 const mobileSearchInput = ref<{ inputRef?: HTMLInputElement } | null>(null)
 async function openMobileSearch() {
@@ -1942,6 +1970,7 @@ function selectThread(rsId: string, messageId?: string | null) {
 	// remember whether the thread was unread before opening marks it read:
 	// it decides where the "Новое" divider goes
 	openedUnread.value = threads.value.find(t => t.rs_id === rsId)?.unread ?? false
+	threadFromComparison.value = false
 	selectedRsId.value = rsId
 	mainTab.value = 'thread'
 	replyBody.value = ''

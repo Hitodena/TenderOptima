@@ -25,7 +25,9 @@
 					ref="tipEl"
 					class="fixed z-[93] flex flex-col gap-2.5 bg-default p-4 shadow-2xl sm:p-5"
 					:class="[
-						isMobile ? 'inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'w-[360px] rounded-2xl',
+						isMobile
+							? (tipAtTop ? 'inset-x-0 top-10 rounded-b-2xl' : 'inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]')
+							: 'w-[360px] rounded-2xl',
 						{ 'cursor-pointer': tipClickable },
 					]"
 					:style="isMobile ? undefined : tipStyle"
@@ -161,6 +163,10 @@ const STEPS: Record<number, TourStep> = {
 
 const isMobile = ref(false)
 const rect = ref<DOMRect | null>(null)
+// phones: the card sits at the bottom; a target in the lower half (the
+// «Запросить недостающее» button above the reply box) would be covered by it,
+// so then the card goes to the top (owner 2026-12-03: step 3 stuck on phones)
+const tipAtTop = ref(false)
 const tipEl = ref<HTMLElement | null>(null)
 const busy = ref(false)
 const error = ref('')
@@ -229,7 +235,7 @@ const targetKey = computed(() => {
 // steps without a button: the buyer presses the lit element itself, so the
 // frame pulses and the card does the same (owner 2026-12-03)
 const clickTarget = computed(() => tour.step.value === 3 || onComparisonTab.value)
-const tipClickable = computed(() => onComparisonTab.value && Boolean(rect.value))
+const tipClickable = computed(() => (onComparisonTab.value || tour.step.value === 3) && Boolean(rect.value))
 function onTipClick() {
 	if (tipClickable.value) findTarget()?.click()
 }
@@ -311,15 +317,32 @@ function measure() {
 		rect.value = null
 		return
 	}
+	const vh = window.innerHeight
+	const tipH = isMobile.value ? (tipEl.value?.offsetHeight || 240) : 0
+	let box = el.getBoundingClientRect()
+	// only a small target low on the screen moves the card up; a long list is
+	// scrolled to its top instead
+	if (isMobile.value) tipAtTop.value = box.height < vh / 2 && box.top + box.height / 2 > vh / 2
+	// the free band of the screen between the tour bar and the card
+	const minTop = isMobile.value && tipAtTop.value ? 40 + tipH + 8 : 48
+	const maxBottom = isMobile.value ? (tipAtTop.value ? vh - 8 : vh - tipH - 8) : vh - 16
 	const key = `${tour.step.value}:${targetKey.value}`
 	if (scrolledFor !== key) {
 		scrolledFor = key
-		el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+		// a tall target (the list of found companies) is shown from its top:
+		// its middle is where the rows locked on the free plan are blurred
+		// (owner 2026-12-03)
+		if (box.height > maxBottom - minTop) {
+			el.style.scrollMarginTop = `${minTop + 56}px`
+			el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+		} else {
+			el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+		}
+		box = el.getBoundingClientRect()
 	}
-	// keep the hole inside the screen, a tall table lights up its visible part
-	const box = el.getBoundingClientRect()
-	const top = Math.max(box.top, 48)
-	const bottom = Math.min(box.bottom, window.innerHeight - (isMobile.value ? 280 : 16))
+	// keep the hole inside the free band, a tall table lights up its visible part
+	const top = Math.max(box.top, minTop)
+	const bottom = Math.min(box.bottom, maxBottom)
 	rect.value = new DOMRect(box.left, top, box.width, Math.max(bottom - top, 40))
 }
 

@@ -4,10 +4,11 @@
 			class="mx-auto flex max-w-7xl flex-col items-start gap-2 text-xs text-muted lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:whitespace-nowrap sm:text-sm"
 		>
 			<p class="shrink-0">
-				&copy; TenderOptima, {{ currentYear }}. Все права защищены
+				&copy; TenderOptima, {{ currentYear }}<span :class="signedIn ? 'max-md:hidden' : ''">. Все права защищены</span>
 			</p>
 
-			<nav class="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-2 lg:shrink-0 lg:flex-nowrap">
+			<!-- a signed-in user on a phone needs only the copyright line (owner 2026-12-03) -->
+			<nav :class="signedIn ? 'max-md:hidden' : ''" class="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-2 lg:shrink-0 lg:flex-nowrap">
 				<template
 					v-for="(link, index) in legalLinks"
 					:key="link.href"
@@ -35,5 +36,7 @@
 import { LEGAL_LINKS } from '#shared/constants/landing'
 
 const currentYear = new Date().getFullYear()
+const auth = useAuthStore()
+const signedIn = computed(() => auth.isAuthenticated.value)
 const legalLinks = LEGAL_LINKS
 </script>
