@@ -76,3 +76,31 @@ async def test_a_failing_model_gives_no_marks(monkeypatch) -> None:
 @pytest.mark.asyncio
 async def test_no_rows_no_call() -> None:
     assert await sr.rate_relevance("x", []) == {}
+
+
+@pytest.mark.asyncio
+async def test_uses_the_relevance_model(monkeypatch) -> None:
+    from backend.core.config import get_config
+
+    config = get_config()
+    from backend.services.llm import client
+
+    seen: dict = {}
+
+    async def fake(_s, _u, **k):
+        seen.update(k)
+        return {"items": [{"i": 0, "r": "off"}]}
+
+    monkeypatch.setattr(client.llm_client, "complete", fake)
+    monkeypatch.setattr(config, "openai_model_relevance", "cheap/model")
+    assert await sr.rate_relevance("x", [{"domain": "a.ru"}]) == {0: "off"}
+    assert seen["model"] == "cheap/model"
+
+
+def test_relevance_model_falls_back(monkeypatch) -> None:
+    from backend.core.config import get_config
+
+    config = get_config()
+
+    monkeypatch.setattr(config, "openai_model_relevance", "  ")
+    assert config.openai_model_for_relevance() == config.openai_model

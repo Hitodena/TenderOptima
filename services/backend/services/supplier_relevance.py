@@ -61,11 +61,16 @@ async def rate_relevance(
 ) -> dict[int, str]:
     if not rows:
         return {}
+    from backend.core.config import get_config
     from backend.services.llm.client import llm_client
 
     try:
         answer = await asyncio.wait_for(
-            llm_client.complete(SYSTEM, build_prompt(query, rows)),
+            llm_client.complete(
+                SYSTEM,
+                build_prompt(query, rows),
+                model=get_config().openai_model_for_relevance(),
+            ),
             timeout=_TIMEOUT,
         )
     except Exception as exc:  # noqa: BLE001 — marks are optional

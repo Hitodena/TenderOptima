@@ -72,6 +72,9 @@ class Config(BaseSettings):
     openai_model_tz: str = ""
     openai_model_kp: str = ""
     openai_model_tz_create: str = ""
+    # supplier relevance after a search: a cheap model without reasoning is
+    # enough (owner 2026-12-03); unset → ``openai_model``
+    openai_model_relevance: str = ""
     openai_base_url: str
 
     def openai_model_for_tz(self) -> str:
@@ -88,6 +91,11 @@ class Config(BaseSettings):
         """TZ creation wizard model; falls back to the TZ extraction model."""
         tz_create = self.openai_model_tz_create.strip()
         return tz_create if tz_create else self.openai_model_for_tz()
+
+    def openai_model_for_relevance(self) -> str:
+        """Supplier relevance model; falls back to ``openai_model``."""
+        rel = self.openai_model_relevance.strip()
+        return rel if rel else self.openai_model
 
     # Upload
     upload_dir: str = "/app/uploads"
