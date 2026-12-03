@@ -15,3 +15,5 @@ class ParserResult(BaseModel):
     phones: list[str] = Field(default_factory=list)
     dateOfSearch: datetime | None = None  # noqa: N815
     page_title: str | None = None
+    # the title of the page the search found (not the home page)
+    found_title: str | None = None

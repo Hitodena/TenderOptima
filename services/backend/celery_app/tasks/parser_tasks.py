@@ -19,6 +19,7 @@ from backend.enums import RequestStatus, RequestSupplierStatus
 from backend.schemas import ParserResult
 from backend.services.supplier_relevance import rate_relevance
 from backend.utils.email_plausible import plausible_emails
+from backend.utils.page_title import meaningful_title
 
 config = get_config()
 
@@ -60,17 +61,32 @@ _ERROR_DETAIL_MAX = 8000
 SNIPPET_MAX_LENGTH = 600
 
 
-def search_snippet(result: ParserResult) -> str | None:
-    """The text the search found about the company, without the page title.
+def company_name(result: ParserResult, domain: str) -> str:
+    """The home page title without «Главная», «Контакты» and the like."""
+    return meaningful_title(result.page_title, domain) or domain
 
-    The parser joins the page title and the search result text into
-    ``description`` ("<title>. <text>"); the title already is the
-    company name on screen, so only the text after it is kept.
+
+def search_snippet(result: ParserResult) -> str | None:
+    """What the site has for the query: the title of the page the search
+    found, then the search text (owner 2026-12-03).
+
+    The parser joins the home page title and the search text into
+    ``description`` ("<title>. <text>"); the home page title already is
+    the company name on screen, so only the text after it is kept. A found
+    title that says nothing («Главная», «Контакты») or repeats the company
+    name is left out.
     """
     text = (result.description or "").strip()
-    title = (result.page_title or "").strip()
-    if title and text.startswith(title):
-        text = text[len(title) :].lstrip(" .|—-").strip()
+    home = (result.page_title or "").strip()
+    if home and text.startswith(home):
+        text = text[len(home) :].lstrip(" .|—-").strip()
+    found = meaningful_title(result.found_title, result.domain)
+    if found and found == meaningful_title(home, result.domain):
+        found = None
+    if found and text and not text.startswith(found):
+        text = f"{found}. {text}"
+    elif found and not text:
+        text = found
     if not text:
         return None
     if len(text) > SNIPPET_MAX_LENGTH:
@@ -266,7 +282,8 @@ async def run_parser_search(self, request_id: str) -> dict:
             [
                 {
                     "domain": domain,
-                    "title": result.page_title,
+                    "title": meaningful_title(result.found_title, domain)
+                    or result.page_title,
                     "text": result.description,
                 }
                 for domain, result in candidates
@@ -278,7 +295,7 @@ async def run_parser_search(self, request_id: str) -> dict:
                     session,
                     domain=domain,
                     defaults={
-                        "company_name": result.page_title or domain,
+                        "company_name": company_name(result, domain),
                         "main_email": result.emails[0],
                         "from_source": result.engine,
                         "extra_emails": result.emails,

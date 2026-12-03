@@ -259,6 +259,7 @@ async def main_search(
                 "phones": phones,
                 "dateOfSearch": now_iso,
                 "page_title": page_title,
+                "found_title": clean_text(sr.get("found_title") or ""),
             }
         )
         logger.info(

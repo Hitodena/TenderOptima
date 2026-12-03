@@ -278,13 +278,27 @@ def parse_yandex_xml(xml_str: str) -> list[dict]:
 
         seen.add(domain)
         snippet: str | None = None
+        found_title: str | None = None
         doc = group.find("doc")
         if doc is not None:
             passage = doc.find("passages/passage")
             if passage is not None:
                 snippet = "".join(passage.itertext()).strip() or None
+            # the title of the page Yandex found (not the site's home page):
+            # it says what this site has for the query (owner 2026-12-03)
+            title = doc.find("title")
+            if title is not None:
+                found_title = (
+                    " ".join("".join(title.itertext()).split()) or None
+                )
 
-        out.append({"domain": domain, "description": snippet})
+        out.append(
+            {
+                "domain": domain,
+                "description": snippet,
+                "found_title": found_title,
+            }
+        )
 
     logger.debug("XML parsed", unique_domains=len(out))
     return out
@@ -416,6 +430,7 @@ async def yandex_fetch_all(
                         "region": str(region_id),
                         "domain": dom,
                         "description": item["description"],
+                        "found_title": item.get("found_title"),
                         "engine": "yandex",
                     }
                 )
