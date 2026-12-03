@@ -55,8 +55,21 @@ function save(state: TourState) {
 	}
 }
 
+// the server renders the page with an empty tour (it cannot see
+// localStorage) and that empty state wins on hydration — so after a reload
+// the tour and its «Продолжить обучение» were lost. Once the app is up,
+// the saved state is read again (2026-12-03).
+let restored = false
+
 export function useOnboardingTour() {
 	const state = useState<TourState>('onboarding-tour', load)
+	if (import.meta.client && !restored) {
+		restored = true
+		onNuxtReady(() => {
+			const saved = load()
+			if (JSON.stringify(saved) !== JSON.stringify(state.value)) state.value = saved
+		})
+	}
 	/** the overlay steps aside while the user works in a dialog it opened */
 	const paused = useState<boolean>('onboarding-tour-paused', () => false)
 	/** after the trial started at «Отправить запрос»: open the letter there */

@@ -119,6 +119,17 @@
 				<p class="text-center text-xs text-muted">{{ t('welcome.tourHint') }}</p>
 			</div>
 		</div>
+
+		<!-- «Пропустить» without the buyer's own mailbox: say where the letters
+		     will come from (owner 2026-12-03) -->
+		<UModal v-model:open="skipNoticeOpen" :title="t('welcome.skipNoticeTitle')" :description="t('welcome.skipNoticeText')" :ui="{ content: 'max-w-md' }">
+			<template #footer>
+				<div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+					<UButton color="neutral" variant="outline" size="lg" block class="sm:w-auto" :label="t('welcome.skipNoticeOk')" @click="leave" />
+					<UButton size="lg" block class="sm:w-auto" :label="t('welcome.skipNoticeConnect')" @click="connectFromNotice" />
+				</div>
+			</template>
+		</UModal>
 	</UContainer>
 </template>
 
@@ -246,7 +257,23 @@ async function saveCardAndGo() {
 	await navigateTo('/requests')
 }
 
+const skipNoticeOpen = ref(false)
 function finish() {
+	// already chose «С адреса TenderOptima» and went on: nothing to tell
+	const choseService = mailMode.value === 'service' && step.value === 3
+	if (!mailConnected.value && !choseService) {
+		skipNoticeOpen.value = true
+		return
+	}
+	leave()
+}
+function leave() {
+	skipNoticeOpen.value = false
 	void navigateTo('/requests/history')
+}
+function connectFromNotice() {
+	skipNoticeOpen.value = false
+	mailMode.value = 'own'
+	step.value = 2
 }
 </script>

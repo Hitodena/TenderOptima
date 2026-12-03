@@ -24,6 +24,12 @@ _PLACEHOLDER_DOMAINS = {
     "email.com",
     "test.com",
     "test.ru",
+    # site-builder templates («director@vash-domen.ru» on nethouse.ru)
+    "vash-domen.ru",
+    "vashdomen.ru",
+    "ваш-домен.рф",
+    "yourcompany.com",
+    "company.com",
 }
 _PLACEHOLDER_LOCALS = {
     "email",

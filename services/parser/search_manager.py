@@ -7,6 +7,7 @@ from urllib.parse import urlparse, urlunparse
 
 from loguru import logger
 
+from stop_sites import is_stop_site
 from yandex_parser import yandex_fetch_all
 
 _EMPTY_RESULT_MAX_ATTEMPTS = 3
@@ -251,9 +252,14 @@ async def fetch_all(
     # Filter excluded domains
     filtered: list[dict] = []
     excluded_count = 0
+    stop_count = 0
     for item in unique:
         domain = item.get("domain", "")
-        if _is_excluded(domain, excluded_domains):
+        # media, boards, directories, site builders: never a supplier
+        if is_stop_site(_clean_domain(domain)):
+            stop_count += 1
+            logger.debug("Not a supplier site", domain=domain)
+        elif _is_excluded(domain, excluded_domains):
             excluded_count += 1
             logger.debug(
                 "Excluded",
@@ -267,6 +273,7 @@ async def fetch_all(
         raw=len(raw_results),
         unique=len(unique),
         excluded=excluded_count,
+        not_suppliers=stop_count,
         final=len(filtered),
     )
     return filtered

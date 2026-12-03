@@ -2020,3 +2020,10 @@ input[type='number'] {
 	background: var(--ui-text-muted);
 }
 
+
+/* no blinking text caret inside a pressed button (Chrome caret browsing, F7)
+   — owner 2026-12-03 saw it in «Запустить анализ» */
+button,
+[role='button'] {
+	caret-color: transparent;
+}

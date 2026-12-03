@@ -32,6 +32,8 @@ def test_real_addresses_pass(address) -> None:
         "no-at-sign.ru",
         "a@b",
         "a@-bad-.ru",
+        "director@vash-domen.ru",  # nethouse.ru template
+        "info@ваш-домен.рф",
         "",
     ],
 )

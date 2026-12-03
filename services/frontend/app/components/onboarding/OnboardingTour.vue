@@ -74,7 +74,7 @@
 				</button>
 			</div>
 
-			<UModal v-model:open="exitOpen" title="Выйти из обучения?" description="Его можно будет пройти позже: запрос-пример останется." :ui="{ content: 'max-w-md z-[96]', overlay: 'z-[95]' }">
+			<UModal v-model:open="exitOpen" title="Выйти из обучения?" description="Пример запроса останется в списке запросов." :ui="{ content: 'max-w-md z-[96]', overlay: 'z-[95]' }">
 				<template #footer>
 					<div class="flex w-full justify-end gap-2">
 						<UButton color="neutral" variant="ghost" label="Продолжить обучение" @click="exitOpen = false" />
@@ -419,9 +419,12 @@ async function startTrial() {
 	}
 }
 
-function exitTour() {
+// no way back into the tour after exit, so no promise of one; the buyer
+// lands where a new request is made (owner 2026-12-03)
+async function exitTour() {
 	exitOpen.value = false
 	tour.finish()
+	await router.push('/requests')
 }
 </script>
 
