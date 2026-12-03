@@ -267,9 +267,12 @@ function finish() {
 	}
 	leave()
 }
-function leave() {
+// «Пропустить» goes on at once with the TenderOptima address: straight to
+// the first search, not just closing the window (owner 2026-12-03)
+async function leave() {
 	skipNoticeOpen.value = false
-	void navigateTo('/requests/history')
+	invalidateUser()
+	await navigateTo('/requests', { replace: true })
 }
 function connectFromNotice() {
 	skipNoticeOpen.value = false

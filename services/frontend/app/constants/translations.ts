@@ -429,7 +429,7 @@ export const translations = {
 		skipNoticeTitle: 'Письма будут уходить с адреса TenderOptima',
 		skipNoticeText: 'Поставщики охотнее отвечают на письма с вашей почты — рекомендуем подключить её. Это можно сделать позже в «Настройках».',
 		skipNoticeConnect: 'Подключить почту',
-		skipNoticeOk: 'Понятно',
+		skipNoticeOk: 'Продолжить с адреса TenderOptima',
 	},
 	bases: {
 		title: 'Базы поставщиков',
