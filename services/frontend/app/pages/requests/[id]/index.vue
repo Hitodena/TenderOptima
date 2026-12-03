@@ -210,7 +210,7 @@ v-if="request.status == RequestStatus.DRAFT" size="lg" variant="outline" color="
 							<UButton
 								size="lg"
 								leading-icon="i-lucide-send"
-								:disabled="!canLaunchMailing"
+								:disabled="sendDisabled"
 								@click="openMailing">
 								Отправить запрос{{ pendingEnabledCount ? ` · ${pendingEnabledCount}` : '' }}
 							</UButton>
@@ -644,7 +644,7 @@ v-else size="sm" color="error" variant="ghost" icon="i-lucide-trash-2"
 					leading-icon="i-lucide-send"
 					block
 					class="min-h-13 flex-1 justify-center rounded-xl"
-					:disabled="!canLaunchMailing"
+					:disabled="sendDisabled"
 					@click="openMailing"
 				>
 					Отправить запрос{{ pendingEnabledCount ? ` · ${pendingEnabledCount}` : '' }}
@@ -902,7 +902,14 @@ const canLaunchMailing = computed(() =>
 
 const tour = useOnboardingTour()
 
+// nobody chosen: the button stays pressable and says what to do — a greyed
+// button gave no hint on a phone (owner 2026-12-03)
+const sendDisabled = computed(() => pendingEnabledCount.value > 0 && !canLaunchMailing.value)
 function openMailing() {
+	if (pendingEnabledCount.value === 0) {
+		toast.add({ title: 'Выберите хотя бы одного поставщика', color: 'warning', icon: 'i-lucide-hand-pointer' })
+		return
+	}
 	if (mailingNeedsTrial(subscription.value) && canStartTrial(subscription.value)) {
 		tour.offerTrial(id)
 		return
