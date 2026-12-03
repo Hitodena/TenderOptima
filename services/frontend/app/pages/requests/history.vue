@@ -364,7 +364,11 @@ function mobileCardMenu(req: RequestResponse) {
 		label: 'Открыть',
 		icon: 'i-lucide-arrow-right',
 		onSelect: () => openRequest(req),
-	}, ...(sent
+	}, ...(requestLink(req) !== `/requests/${req.id}`
+		// the found companies after the letters went out: here, not on «назад»
+		// from the answers (owner 2026-12-03)
+		? [{ label: 'Результаты поиска', icon: 'i-lucide-users', onSelect: () => { void navigateTo(`/requests/${req.id}`) } }]
+		: []), ...(sent
 		? [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest(req) } }]
 		: [])]
 	if (req.status === RequestStatus.CLOSED) return [open]

@@ -19,8 +19,8 @@
 							size="lg"
 							icon="i-lucide-chevron-left"
 							class="shrink-0"
-							:to="mobileBackInPage ? undefined : `/requests/${id}`"
-							:aria-label="mobileBackInPage ? 'К сравнению' : 'К заявке'"
+							:to="mobileBackInPage ? undefined : '/requests/history'"
+							:aria-label="mobileBackInPage ? 'К сравнению' : 'К запросам'"
 							@click="onMobileBack"
 						/>
 						<div class="min-w-0 flex-1">
@@ -41,17 +41,6 @@
 							aria-label="Поиск по поставщику или email"
 							@click="openMobileSearch"
 						/>
-						<UButton
-							v-else
-							variant="ghost"
-							color="neutral"
-							size="lg"
-							icon="i-lucide-file-down"
-							class="shrink-0"
-							:loading="exportingComparison"
-							aria-label="Выгрузить в Excel"
-							@click="exportComparisonXlsx"
-						/>
 						<UDropdownMenu :items="mobileMenuItems" :content="{ align: 'end' }">
 							<UButton
 								variant="ghost"
@@ -59,7 +48,7 @@
 								size="lg"
 								icon="i-lucide-ellipsis"
 								class="shrink-0"
-								:loading="refreshingAll"
+								:loading="refreshingAll || exportingComparison"
 								aria-label="Ещё"
 							/>
 						</UDropdownMenu>
@@ -1662,6 +1651,12 @@ const mobileMenuItems = computed(() => {
 				checked: threadSort.value === o.value,
 				onSelect: () => { threadSort.value = o.value },
 			})),
+		])
+	}
+	// the Excel export lives in «⋯», not as an icon in the bar (owner 2026-12-03)
+	if (mainTab.value === 'comparison') {
+		groups.push([
+			{ label: 'Скачать в Excel', icon: 'i-lucide-file-down', onSelect: () => { void exportComparisonXlsx() } },
 		])
 	}
 	groups.push([
