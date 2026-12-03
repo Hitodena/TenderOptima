@@ -109,7 +109,6 @@ import { z } from 'zod'
 import { titleCaseWords } from '#shared/utils/textFormat'
 import {
 	canStartModule1Work,
-	isTestPlan,
 	module1WorkBlockMessage,
 } from '#shared/utils/subscriptionAccess'
 import { subscriptionPlansPath } from '#shared/utils/subscriptionDisplay'
@@ -153,7 +152,8 @@ const canStartSearch = computed(() =>
 )
 
 const canImportFromBookmarks = computed(() =>
-	canStartSearch.value && !isTestPlan(user.value?.subscription),
+	// every plan, the test one too (owner 2026-12-03)
+	canStartSearch.value,
 )
 
 const module1BlockReason = computed(() =>

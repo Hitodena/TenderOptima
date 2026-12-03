@@ -226,7 +226,7 @@ v-if="request.status == RequestStatus.DRAFT" size="lg" variant="outline" color="
 					</UButton>
 
 					<UButton
-						v-if="canManageSuppliers && !isTestPlan(subscription)"
+						v-if="canManageSuppliers"
 						size="lg" variant="outline" color="neutral" leading-icon="i-lucide-database"
 						@click="showBookmarkModal = true">
 						Из базы поставщиков
@@ -1250,13 +1250,12 @@ const addSupplierMenu = computed(() => {
 		icon: 'i-lucide-user-plus',
 		onSelect: () => { showAddSupplier.value = true },
 	}]
-	if (!isTestPlan(subscription.value)) {
-		items.push({
-			label: 'Из базы поставщиков',
-			icon: 'i-lucide-database',
-			onSelect: () => { showBookmarkModal.value = true },
-		})
-	}
+	// the base on every plan, the test one too (owner 2026-12-03)
+	items.push({
+		label: 'Из базы поставщиков',
+		icon: 'i-lucide-database',
+		onSelect: () => { showBookmarkModal.value = true },
+	})
 	return [items]
 })
 
