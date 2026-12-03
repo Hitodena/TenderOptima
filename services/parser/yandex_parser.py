@@ -17,6 +17,12 @@ from loguru import logger
 load_dotenv()
 
 API_URL_POST = "https://searchapi.api.cloud.yandex.net/v2/web/searchAsync"
+# synchronous search: the answer comes in the same call. Yandex runs
+# deferred (async) queries only from 0 to 6 at night (support, 2026-12-03),
+# so the daytime searches go here; YANDEX_SEARCH_MODE=async brings back
+# the old way.
+API_URL_SYNC = "https://searchapi.api.cloud.yandex.net/v2/web/search"
+SEARCH_MODE = os.getenv("YANDEX_SEARCH_MODE", "sync").strip().lower()
 API_URL_GET = "https://operation.api.cloud.yandex.net/operations/{}"
 
 POLL_INTERVAL = int(os.getenv("YANDEX_POLL_INTERVAL", "5"))  # seconds
@@ -75,11 +81,13 @@ async def post_search(
     region_id: int = 149,
     search_type: str = "SEARCH_TYPE_BE",
     failure: dict | None = None,
-) -> str | None:
+    url: str = API_URL_POST,
+) -> dict | None:
     """
-    Submit an async Yandex search operation.
-    Returns the operation ID, or None on failure. ``failure`` gets the
-    last refusal (status and text) for the error shown to the admin.
+    Send a Yandex search: the async operation (``API_URL_POST``, the answer
+    holds the operation id) or the synchronous one (``API_URL_SYNC``, the
+    answer holds ``rawData``). Returns the answer JSON, or None on failure.
+    ``failure`` gets the last refusal (status and text) for the admin.
     """
     body = {
         "query": {
@@ -113,7 +121,7 @@ async def post_search(
                 query=query,
             )
             async with session.post(
-                API_URL_POST,
+                url,
                 json=body,
                 headers=_auth_headers(api_key),
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
@@ -121,13 +129,13 @@ async def post_search(
                 raw = await resp.text()
                 if resp.status == 200:
                     data = await resp.json(content_type=None)
-                    op_id: str = data.get("id", "")
                     logger.info(
-                        "Operation submitted",
-                        op_id=op_id,
+                        "Search answered",
+                        op_id=data.get("id", ""),
                         page=page,
+                        sync=url == API_URL_SYNC,
                     )
-                    return op_id
+                    return data
                 logger.warning(
                     "POST failed",
                     status=resp.status,
@@ -328,7 +336,8 @@ async def yandex_fetch_all(
     async with aiohttp.ClientSession() as session:
         for page in range(pages_needed):
             failure: dict = {}
-            op_id = await post_search(
+            sync = SEARCH_MODE != "async"
+            answer = await post_search(
                 session,
                 api_key,
                 query,
@@ -339,8 +348,10 @@ async def yandex_fetch_all(
                 region_id,
                 search_type,
                 failure=failure,
+                url=API_URL_SYNC if sync else API_URL_POST,
             )
-            if not op_id:
+            op_id = (answer or {}).get("id", "") if not sync else "sync"
+            if not answer or not op_id:
                 msg = (
                     "Yandex search failed: POST gave up after "
                     f"{MAX_RETRIES} retries (page={page}); "
@@ -355,7 +366,10 @@ async def yandex_fetch_all(
                 )
                 break
 
-            op_data = await poll_search(session, api_key, op_id)
+            if sync:
+                op_data: dict | None = {"response": answer}
+            else:
+                op_data = await poll_search(session, api_key, op_id)
             if not op_data:
                 msg = (
                     "Yandex search failed: poll gave up after "
