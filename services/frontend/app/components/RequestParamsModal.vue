@@ -276,6 +276,21 @@
             </div>
 
             <div v-else-if="step === 'confirm'" class="space-y-4">
+                <!-- who the supplier sees as the sender; the address is the
+                     mailbox really assigned to the user (owner 2026-12-02) -->
+                <div v-if="sender" class="rounded-xl bg-elevated/60 p-3 text-sm">
+                    <p>
+                        <span class="font-semibold text-highlighted">Отправитель:</span>
+                        {{ sender.email }} — {{ sender.shared ? 'общий адрес TenderOptima' : 'ваша почта' }}
+                    </p>
+                    <template v-if="sender.shared">
+                        <p class="mt-1 text-muted">Ответы поставщиков придут сюда.</p>
+                        <NuxtLink to="/profile?tab=mail" class="mt-1 inline-block font-medium text-primary">
+                            Подключить свою почту
+                        </NuxtLink>
+                        <span class="text-muted"> — письма уйдут с вашего адреса, поставщики отвечают охотнее.</span>
+                    </template>
+                </div>
                 <UAlert
                     v-if="props.supplierCount"
                     color="info"
@@ -417,6 +432,7 @@
 <script lang="ts" setup>
 import type {
     AttachmentInfo,
+    MyMailAccountResponse,
     RequestResponse,
     RequestUpdate,
     SubscriptionResponse,
@@ -600,6 +616,20 @@ const uploadDescription = computed(() => {
     return `До ${MAX_UPLOAD_FILES} файлов (PDF, DOCX, XLS/XLSX, TXT, JPG/PNG/WEBP), до ${sizeMb} МБ каждый, вместе до ${letterMb} МБ`
 })
 
+// the sender of the letters: the user's own mailbox or the shared one
+const sender = ref<{ email: string; shared: boolean } | null>(null)
+async function loadSender() {
+    try {
+        const res = await get<MyMailAccountResponse>("/auth/me/mail-account")
+        const email = res.account?.email ?? res.current_sender_email
+        sender.value = email
+            ? { email, shared: res.account?.source !== "custom" }
+            : null
+    } catch {
+        sender.value = null
+    }
+}
+
 const emailQuotaConfirmHint = computed(() => {
     const sub = props.subscription
     const limit = effectiveEmailLimit(sub)
@@ -778,6 +808,7 @@ watch(
             loadFromRequest()
             step.value = "params"
             await loadBusinessInfo()
+            void loadSender()
         } else {
             error.value = null
             errors.description = ""
