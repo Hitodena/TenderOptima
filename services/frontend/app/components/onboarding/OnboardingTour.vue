@@ -16,7 +16,7 @@
 
 				<!-- spotlight: the hole lets the target show through, the blockers keep the path linear -->
 				<template v-if="rect">
-					<div class="pointer-events-none fixed z-[91] rounded-xl ring-4 ring-sky-400 transition-all duration-200" :style="holeStyle" />
+					<div class="pointer-events-none fixed z-[91] rounded-xl ring-4 ring-sky-400 transition-all duration-200" :class="{ 'onboarding-tour__pulse': clickTarget }" :style="holeStyle" />
 					<div v-for="(b, i) in blockers" :key="i" class="fixed z-[90] bg-slate-900/55" :style="b" />
 				</template>
 				<div v-else class="fixed inset-0 z-[90] bg-slate-900/55" />
@@ -24,8 +24,12 @@
 				<div
 					ref="tipEl"
 					class="fixed z-[93] flex flex-col gap-2.5 bg-default p-4 shadow-2xl sm:p-5"
-					:class="isMobile ? 'inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'w-[360px] rounded-2xl'"
+					:class="[
+						isMobile ? 'inset-x-0 bottom-0 rounded-t-2xl pb-[max(1.25rem,env(safe-area-inset-bottom))]' : 'w-[360px] rounded-2xl',
+						{ 'cursor-pointer': tipClickable },
+					]"
 					:style="isMobile ? undefined : tipStyle"
+					@click="onTipClick"
 				>
 					<p class="text-xs font-semibold text-primary">Шаг {{ tour.step.value }} из {{ TOUR_STEPS }}</p>
 					<template v-if="current && (rect || !current.target)">
@@ -45,8 +49,10 @@
 							<UIcon name="i-lucide-loader" class="size-4 animate-spin text-primary" />
 							{{ current.waiting }}
 						</p>
+						<!-- step 4 waits for a reply: the buyer can go on at once (owner 2026-12-03) -->
+						<UButton v-if="tour.step.value === 4" size="lg" block label="Дальше" @click.stop="skipStep" />
 						<!-- never hang: after a while the buyer can move on -->
-						<div v-if="waitingTooLong" class="space-y-2">
+						<div v-else-if="waitingTooLong" class="space-y-2">
 							<p class="text-sm text-muted">Дольше обычного. Можно перейти к следующему шагу или закончить обучение.</p>
 							<div class="flex gap-2">
 								<UButton size="sm" label="Следующий шаг" @click="skipStep" />
@@ -109,7 +115,7 @@ const STEPS: Record<number, TourStep> = {
 	1: {
 		target: 'suppliers',
 		title: 'Это компании по вашему запросу',
-		text: 'Мы нашли их сами. Дальше покажем на примере, что будет, когда поставщики ответят на запрос.',
+		text: 'Дальше покажем на примере, что будет, когда поставщики ответят на запрос.',
 		waiting: 'Загружаем найденные компании…',
 		action: 'Показать пример ответов',
 	},
@@ -117,7 +123,7 @@ const STEPS: Record<number, TourStep> = {
 		target: 'compliance',
 		mobileTarget: 'latest-letter',
 		title: 'Сервис сам прочитал ответ',
-		text: 'Цену, срок и условия он достал из письма и сверил с вашим запросом. Открывать файлы не нужно.',
+		text: 'Цену, срок и условия он достал из письма и сверил с вашим запросом.',
 		waiting: 'Сервис читает письмо поставщика — несколько секунд…',
 		action: 'Дальше',
 	},
@@ -220,9 +226,19 @@ const targetKey = computed(() => {
 	return isMobile.value && c.mobileTarget ? c.mobileTarget : c.target
 })
 
-const PAD = 8
+// steps without a button: the buyer presses the lit element itself, so the
+// frame pulses and the card does the same (owner 2026-12-03)
+const clickTarget = computed(() => tour.step.value === 3 || onComparisonTab.value)
+const tipClickable = computed(() => onComparisonTab.value && Boolean(rect.value))
+function onTipClick() {
+	if (tipClickable.value) findTarget()?.click()
+}
+
+// the tab sits next to «Переписка»: a tight frame keeps that one clear
+const pad = computed(() => (targetKey.value === 'comparison-tab' ? 3 : 8))
 const holeStyle = computed(() => {
 	const r = rect.value
+	const PAD = pad.value
 	if (!r) return {}
 	return {
 		top: `${r.top - PAD}px`,
@@ -235,6 +251,7 @@ const holeStyle = computed(() => {
 /** four dimmed panes around the hole: clicks outside the target go nowhere */
 const blockers = computed(() => {
 	const r = rect.value
+	const PAD = pad.value
 	if (!r) return []
 	const top = Math.max(r.top - PAD, 0)
 	const bottom = r.bottom + PAD
@@ -251,12 +268,14 @@ const blockers = computed(() => {
 const TIP_W = 360
 const tipStyle = computed(() => {
 	const r = rect.value
-	if (!r || typeof window === 'undefined') {
+	if (!r || !current.value?.target || typeof window === 'undefined') {
 		return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
 	}
 	const vw = window.innerWidth
 	const vh = window.innerHeight
 	const gap = 20
+	// the table fills the screen: the card goes to the top right corner
+	if (targetKey.value === 'comparison') return { top: '56px', right: '16px' }
 	const top = Math.min(Math.max(r.top, 56), vh - 280)
 	if (r.right + gap + TIP_W < vw) return { top: `${top}px`, left: `${r.right + gap}px` }
 	if (r.left - gap - TIP_W > 0) return { top: `${top}px`, left: `${r.left - gap - TIP_W}px` }
@@ -318,6 +337,8 @@ onBeforeUnmount(() => {
 watch(() => tour.step.value, () => {
 	error.value = ''
 	scrolledFor = ''
+	// no frame of the last step: step 6 opens in the centre at once
+	rect.value = null
 })
 
 async function onAction() {
@@ -380,3 +401,14 @@ function exitTour() {
 	tour.finish()
 }
 </script>
+
+<style scoped>
+.onboarding-tour__pulse {
+	animation: onboarding-pulse 1.6s ease-in-out infinite;
+}
+@keyframes onboarding-pulse {
+	/* outline, not box-shadow: the ring itself is a box-shadow */
+	0% { outline: 4px solid rgb(56 189 248 / 0.8); outline-offset: 0; }
+	70%, 100% { outline: 4px solid rgb(56 189 248 / 0); outline-offset: 12px; }
+}
+</style>

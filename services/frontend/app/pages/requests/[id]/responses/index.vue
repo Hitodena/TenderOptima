@@ -1192,7 +1192,12 @@ v-if="isMobile" variant="ghost" color="neutral" size="xs" icon="i-lucide-arrow-l
 						<UIcon name="i-lucide-file-search" class="w-7 h-7 opacity-20" />
 						<p class="text-xs text-center">Выберите тред</p>
 					</div>
-					<div v-else-if="loadingAnalysis || analysisPolling" class="space-y-3">
+					<div v-else-if="analysisPolling" class="flex flex-col items-center justify-center gap-3 py-10 text-center">
+						<UIcon name="i-lucide-loader" class="size-6 animate-spin text-primary" />
+						<p class="text-sm font-medium text-highlighted">ИИ разбирает письмо</p>
+						<p class="text-xs text-muted">Обычно до 30 секунд. Письмо уже можно читать.</p>
+					</div>
+					<div v-else-if="loadingAnalysis" class="space-y-3">
 						<USkeleton v-for="i in 5" :key="i" class="h-12 w-full rounded-lg" />
 					</div>
 					<div v-else class="space-y-3">
@@ -1651,6 +1656,17 @@ const { pause: pauseThreadPoll, resume: resumeThreadPoll } = useIntervalFn(
 	},
 	THREAD_POLL_MS,
 )
+
+// while the open letter is being analysed: ask every 4 s, and once it is
+// done refresh the letter too, so «ИИ разбирает письмо» goes away at once
+// (owner 2026-12-03)
+useIntervalFn(async () => {
+	if (!analysisPolling.value || !selectedRsId.value) return
+	await fetchAnalysis({ silent: true })
+	if (!analysisPolling.value && selectedRsId.value) {
+		await fetchMessages(selectedRsId.value, { silent: true })
+	}
+}, 4000)
 
 async function refreshAll() {
 	refreshingAll.value = true

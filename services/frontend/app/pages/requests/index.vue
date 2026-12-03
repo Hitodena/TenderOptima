@@ -49,6 +49,20 @@
 							</template>
 						</UAlert>
 
+						<!-- first search: how to write it, on examples; a click fills the
+						     field (owner 2026-12-03) -->
+						<div v-if="showFirstHint" class="rounded-xl bg-primary/5 p-3 ring-1 ring-primary/20">
+							<p class="text-sm font-semibold text-highlighted">Напишите, что хотите купить</p>
+							<p class="mt-0.5 text-sm text-muted">Так, как товар называют продавцы. Чем точнее, тем меньше лишних компаний.</p>
+							<ul class="mt-2 space-y-1 text-sm">
+								<li v-for="ex in QUERY_EXAMPLES" :key="ex.good" class="flex flex-wrap items-center gap-x-2">
+									<UIcon name="i-lucide-check" class="size-4 text-success" />
+									<button type="button" class="font-medium text-primary hover:underline" @click="useExample(ex.good)">{{ ex.good }}</button>
+									<span class="text-muted">а не «{{ ex.bad }}»</span>
+								</li>
+							</ul>
+						</div>
+
 						<UFormField label="Что ищете?" name="query" required>
 							<UInput
 								v-model="form.query"
@@ -121,6 +135,19 @@ const importOpen = ref(false)
 
 onMounted(() => ensureLoaded())
 
+const QUERY_EXAMPLES = [
+	{ good: 'гофрокоробки трёхслойные', bad: 'упаковка' },
+	{ good: 'насос кулачковый пищевой', bad: 'оборудование для цеха' },
+	{ good: 'кварцевые трубки', bad: 'стекло' },
+]
+// shown until the first search is started on this device
+const HINT_KEY = 'to:first-search-hint-done'
+const showFirstHint = ref(false)
+onMounted(() => { showFirstHint.value = localStorage.getItem(HINT_KEY) !== '1' })
+function useExample(text: string) {
+	form.query = text
+}
+
 const canStartSearch = computed(() =>
 	canStartModule1Work(user.value?.subscription),
 )
@@ -134,6 +161,7 @@ const module1BlockReason = computed(() =>
 )
 
 async function handleSearch() {
+	localStorage.setItem(HINT_KEY, '1')
 	if (loading.value || !canStartSearch.value) return
 	searchError.value = null
 	loading.value = true

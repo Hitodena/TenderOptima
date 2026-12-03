@@ -206,59 +206,6 @@ type="submit" class="w-full justify-center" size="lg" :loading="registerLoading"
 
 					<div class="space-y-4 overflow-y-auto p-4 text-sm text-muted sm:p-5">
 						<p>{{ t('auth.consentModalBody') }}</p>
-						<div class="rounded-xl border border-warning/30 bg-warning/10 p-3">
-							<h3 class="mb-2 font-semibold text-highlighted">
-								{{ t('auth.consentModalRisksTitle') }}
-							</h3>
-							<ul class="list-disc space-y-1 ps-5">
-								<li>{{ t('auth.consentModalRiskAccess') }}</li>
-								<li>{{ t('auth.consentModalRiskProcessing') }}</li>
-								<li>{{ t('auth.consentModalRiskSupport') }}</li>
-							</ul>
-						</div>
-						<div>
-							<p class="mb-2 font-medium text-highlighted">
-								{{ t('auth.consentModalLegalLinks') }}
-							</p>
-							<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-								<UButton
-									:to="LEGAL_DOCUMENTS.termsOfUse.href"
-									target="_blank"
-									variant="outline"
-									color="neutral"
-									size="sm"
-								>
-									{{ t('auth.termsLink') }}
-								</UButton>
-								<UButton
-									:to="LEGAL_DOCUMENTS.privacyPolicy.href"
-									target="_blank"
-									variant="outline"
-									color="neutral"
-									size="sm"
-								>
-									{{ t('auth.privacyLink') }}
-								</UButton>
-								<UButton
-									:to="LEGAL_DOCUMENTS.marketingConsent.href"
-									target="_blank"
-									variant="outline"
-									color="neutral"
-									size="sm"
-								>
-									{{ t('auth.marketingConsentLink') }}
-								</UButton>
-								<UButton
-									:to="LEGAL_DOCUMENTS.crossBorderConsent.href"
-									target="_blank"
-									variant="outline"
-									color="neutral"
-									size="sm"
-								>
-									{{ t('auth.crossBorderConsentLink') }}
-								</UButton>
-							</div>
-						</div>
 					</div>
 
 					<div class="border-t border-default p-4 sm:flex sm:justify-end sm:p-5">
