@@ -157,16 +157,6 @@
 						</button>
 					</div>
 
-					<UButton
-						variant="ghost"
-						color="neutral"
-						size="xs"
-						icon="i-lucide-refresh-cw"
-						class="shrink-0"
-						:loading="refreshingAll"
-						title="Обновить анализ по всем поставщикам"
-						@click="refreshAll"
-					/>
 				</div>
 
 				<div class="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
@@ -1172,6 +1162,19 @@ v-if="isMobile" variant="ghost" color="neutral" size="xs" icon="i-lucide-arrow-l
 							По письму от <span class="underline decoration-dotted underline-offset-2 tabular-nums">{{ formatDateTime(latestIncomingMessage.received_at) }}</span>
 						</button>
 					</div>
+					<!-- re-reads only the open letter (owner 2026-12-03: the
+					     request-wide button skipped letters already analysed) -->
+					<UButton
+						v-if="selectedRsId && latestIncomingId && hasRequirements"
+						variant="ghost"
+						color="neutral"
+						size="xs"
+						icon="i-lucide-refresh-cw"
+						:loading="extracting || analysisPolling"
+						aria-label="Разобрать это письмо заново"
+						title="Разобрать это письмо заново"
+						@click="reExtract()"
+					/>
 					<UButton
 						v-if="!isMobile"
 						variant="ghost"
@@ -1291,13 +1294,6 @@ v-else-if="!extracting && !analysisPolling"
 							<p class="text-xs text-center">Данные не извлечены</p>
 							<UButton size="xs" variant="outline" :loading="extracting" @click="reExtract()">
 								Запустить анализ
-							</UButton>
-						</div>
-						<div v-if="threadLetterMismatches.length" class="pt-1">
-							<UButton
-block size="sm" variant="outline" leading-icon="i-lucide-mail"
-								@click="openThreadLetterModal">
-								Запрос
 							</UButton>
 						</div>
 					</div>
@@ -1579,7 +1575,7 @@ const mobileMenuItems = computed(() => {
 		])
 	}
 	groups.push([
-		{ label: 'Обновить анализ', icon: 'i-lucide-refresh-cw', onSelect: () => { void refreshAll() } },
+		{ label: 'Разобрать новые ответы', icon: 'i-lucide-refresh-cw', onSelect: () => { void refreshAll() } },
 		{ label: 'Поставщики запроса', icon: 'i-lucide-users', onSelect: () => { void navigateTo(`/requests/${id}`) } },
 		...(isDemo.value ? [] : [{ label: 'Повторить запрос', icon: 'i-lucide-copy', onSelect: () => { void repeatRequest() } }]),
 		...(hasConfirmedWinner.value && declineCandidatesCount.value
